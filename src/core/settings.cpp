@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "settings.h"
+#ifdef __SWITCH__
+#include "duckstation-switch/jit.h"
+#endif
 #include "achievements.h"
 #include "cheats.h"
 #include "controller.h"
@@ -1194,6 +1197,11 @@ void Settings::FixIncompatibleSettings(const SettingsInterface& si, bool display
 #endif
 
   // fastmem should be off if we're not using the recompiler, save the allocation
+#ifdef __SWITCH__
+  if (!SwitchJit::rx_delta && cpu_execution_mode == CPUExecutionMode::Recompiler)
+    cpu_execution_mode = CPUExecutionMode::Interpreter;
+  cpu_fastmem_mode = CPUFastmemMode::Disabled;
+#endif
   if (cpu_execution_mode != CPUExecutionMode::Recompiler)
     cpu_fastmem_mode = CPUFastmemMode::Disabled;
 
@@ -1245,6 +1253,10 @@ void Settings::SerializeLogConfig(SettingsAccessor& intf)
 
 void Settings::UpdateLogConfig(const SettingsInterface& si)
 {
+#ifdef __SWITCH__
+  // The host applies WoPlay advanced.logging to the entire session.
+  return;
+#endif
   const Log::Level log_level =
     ParseLogLevelName(si.GetStringViewValue(LOGGING_SECTION_NAME, "LogLevel")).value_or(Log::DEFAULT_LOG_LEVEL);
   const bool log_timestamps = si.GetBoolValue(LOGGING_SECTION_NAME, "LogTimestamps", true);

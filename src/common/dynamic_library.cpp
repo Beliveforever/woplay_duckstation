@@ -15,7 +15,7 @@
 
 #ifdef _WIN32
 #include "common/windows_headers.h"
-#else
+#elif !defined(__SWITCH__)
 #include <dlfcn.h>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <link.h>
@@ -99,6 +99,9 @@ bool DynamicLibrary::Open(const char* filename, Error* error)
   }
 
   return true;
+#elif defined(__SWITCH__)
+  Error::SetStringView(error, "Horizon does not load desktop libraries.");
+  return false;
 #else
   m_handle = dlopen(filename, RTLD_NOW);
   if (!m_handle)
@@ -134,7 +137,7 @@ void DynamicLibrary::Close()
 
 #ifdef _WIN32
   FreeLibrary(reinterpret_cast<HMODULE>(m_handle));
-#else
+#elif !defined(__SWITCH__)
   dlclose(m_handle);
 #endif
   m_handle = nullptr;
@@ -144,6 +147,8 @@ void* DynamicLibrary::GetSymbolAddress(const char* name) const
 {
 #ifdef _WIN32
   return reinterpret_cast<void*>(GetProcAddress(reinterpret_cast<HMODULE>(m_handle), name));
+#elif defined(__SWITCH__)
+  return nullptr;
 #else
   return reinterpret_cast<void*>(dlsym(m_handle, name));
 #endif

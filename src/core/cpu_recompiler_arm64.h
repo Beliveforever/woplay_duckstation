@@ -101,7 +101,7 @@ protected:
 
   vixl::aarch64::Register
   ComputeLoadStoreAddressArg(CompileFlags cf, const std::optional<VirtualMemoryAddress>& address,
-                             const std::optional<const vixl::aarch64::Register>& reg = std::nullopt);
+                             const std::optional<vixl::aarch64::Register>& reg = std::nullopt);
   template<typename RegAllocFn>
   vixl::aarch64::Register GenerateLoad(const vixl::aarch64::Register& addr_reg, MemoryAccessSize size, bool sign,
                                        bool use_fastmem, bool inline_scratchpad, const RegAllocFn& dst_reg_alloc);

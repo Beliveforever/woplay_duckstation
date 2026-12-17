@@ -149,6 +149,9 @@ struct Locals
 
 #ifndef USE_CODE_BUFFER_SECTION
   u8* code_buffer_ptr = nullptr;
+#ifdef __SWITCH__
+  u32 compiled_blocks = 0;
+#endif
 #endif
 
 #ifdef DUMP_CODE_SIZE_STATS
@@ -223,13 +226,20 @@ bool CPU::CodeCache::ProcessStartup(Error* error)
 #endif
   if (!code_buffer_allocated) [[unlikely]]
   {
+#ifdef __SWITCH__
+    WARNING_LOG("ARM64 JIT unavailable. Using the interpreter for this run.");
+    return true;
+#else
     Error::SetStringView(error, "Failed to allocate code storage. The log may contain more information, you will need "
                                 "to run DuckStation with -earlyconsole in the command line.");
     return false;
+#endif
   }
 
+#ifndef __SWITCH__
   if (!PageFaultHandler::Install(error))
     return false;
+#endif
 
 #ifdef NEEDS_JIT_WRITE_PROTECT
   // Write protect starts enabled.
@@ -267,6 +277,10 @@ void CPU::CodeCache::Initialize()
 
 void CPU::CodeCache::Shutdown()
 {
+#ifdef __SWITCH__
+  INFO_LOG("ARM64 JIT compiled {} blocks in this session", s_locals.compiled_blocks);
+  s_locals.compiled_blocks = 0;
+#endif
   ClearBlocks();
   DeallocateLUTs();
 }
@@ -692,8 +706,13 @@ CPU::CodeCache::PageProtectionMode CPU::CodeCache::GetProtectionModeForPC(u32 pc
   if (!AddressInRAM(pc))
     return PageProtectionMode::Unprotected;
 
+#ifdef __SWITCH__
+  // Validate guest RAM on block entry without read-only mappings or a fault handler.
+  return PageProtectionMode::ManualCheck;
+#else
   const u32 page_idx = Bus::GetRAMCodePageIndex(pc);
   return s_page_protection[page_idx].mode;
+#endif
 }
 
 CPU::CodeCache::PageProtectionMode CPU::CodeCache::GetProtectionModeForBlock(const Block* block)
@@ -1809,6 +1828,7 @@ void CPU::CodeCache::ResetCodeBuffer()
 {
   JITWriteProtect(false);
 
+#ifndef __SWITCH__
   if (s_locals.code_used > 0 || s_locals.far_code_used > 0)
   {
     if (s_locals.code_used > 0)
@@ -1824,6 +1844,7 @@ void CPU::CodeCache::ResetCodeBuffer()
     }
   }
 
+#endif
 #ifdef USE_CODE_BUFFER_SECTION
   s_locals.code_ptr = s_code_buffer_storage;
 #else
@@ -1960,6 +1981,10 @@ bool CPU::CodeCache::CompileBlock(Block* block)
     host_code = g_compiler->CompileBlock(block, &host_code_size, &host_far_code_size);
 #endif
 
+#ifdef __SWITCH__
+  if (host_code && s_locals.compiled_blocks++ == 0)
+    INFO_LOG("ARM64 JIT compiled guest PC 0x{:08X} ({} bytes)", block->pc, host_code_size);
+#endif
   block->host_code = host_code;
   block->host_code_size = host_code_size;
 

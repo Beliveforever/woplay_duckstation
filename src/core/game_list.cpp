@@ -1796,6 +1796,10 @@ GameList::PlayedTimeMap GameList::LoadPlayedTimeMap()
   PlayedTimeMap ret;
 
   Error error;
+#ifdef __SWITCH__
+  if (!FileSystem::FileExists(GetPlayedTimePath().c_str()))
+    return ret;
+#endif
   FileSystem::LockedFile fp = FileSystem::OpenLockedFile(GetPlayedTimePath().c_str(), false, &error);
   if (!fp)
   {

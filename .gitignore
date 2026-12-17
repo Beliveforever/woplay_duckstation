@@ -49,3 +49,4 @@ __pycache__
 
 # other repos
 /android
+/build-nx/

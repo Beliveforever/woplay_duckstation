@@ -583,7 +583,11 @@ inline bool PostProcessing::SlangShaderPreprocessor::ParseFile(std::string_view 
     {
       // For debugging purposes, we want to keep track of line numbers and filenames
       m_needs_line_reset = false;
+#ifdef __SWITCH__
+      Write("#line {}\n", m_current_line_number);
+#else
       Write("#line {} \"{}\"\n", m_current_line_number, GetCurrentFilename());
+#endif
     }
 
     // Forward text through to shader code
@@ -1216,6 +1220,17 @@ bool PostProcessing::SlangShader::ParsePresetPass(std::string_view preset_path, 
 
 static std::optional<DynamicHeapArray<u32>> CompileToSPV(shaderc_shader_kind stage, std::string_view code, Error* error)
 {
+#ifdef __SWITCH__
+  extern bool SwitchCompileShader(GPUShaderStage, GPUShaderLanguage, std::string_view, const char*,
+                                  DynamicHeapArray<u8>*, Error*);
+  DynamicHeapArray<u8> binary;
+  if (!SwitchCompileShader(stage == shaderc_vertex_shader ? GPUShaderStage::Vertex : GPUShaderStage::Fragment,
+                           GPUShaderLanguage::GLSLVK, code, "main", &binary, error))
+    return std::nullopt;
+  DynamicHeapArray<u32> words(binary.size() / sizeof(u32));
+  std::memcpy(words.data(), binary.data(), binary.size());
+  return words;
+#else
   std::optional<DynamicHeapArray<u32>> ret;
   if (!g_dyn_shaderc.Open(error))
     return ret;
@@ -1259,6 +1274,7 @@ static std::optional<DynamicHeapArray<u32>> CompileToSPV(shaderc_shader_kind sta
   g_dyn_shaderc.shaderc_result_release(result);
   g_dyn_shaderc.shaderc_compile_options_release(options);
   return ret;
+#endif
 }
 
 bool PostProcessing::SlangShader::ReflectPass(Pass& pass, Error* error)

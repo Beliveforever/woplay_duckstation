@@ -199,7 +199,12 @@ static constexpr const std::array FIXED_FONT_FILENAMES = {
 #undef ENUMERATE_FIXED_FONT_NAMES
 
 static constexpr const char* DEFAULT_FIXED_FONT_NAME = FIXED_FONT_NAMES[0];
+#ifdef __SWITCH__
+// The devkitPro FreeType build lacks a WOFF2 decoder.
+static constexpr const char* FA_FONT_NAME = "fa-solid-900.ttf";
+#else
 static constexpr const char* FA_FONT_NAME = FONT_ICON_FILE_NAME_FAS;
+#endif
 static constexpr const char* PF_FONT_NAME = "promptfont.otf";
 static constexpr const char* EMOJI_FONT_NAME = "TwitterColorEmoji-SVGinOT.ttf";
 

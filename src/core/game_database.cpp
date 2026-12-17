@@ -1697,7 +1697,11 @@ bool GameDatabase::ParseYamlEntry(Entry* entry, const ryml::ConstNodeRef& value)
 #ifdef _WIN32
           entry->release_date = _mkgmtime(&parsed_time);
 #else
+#ifdef __SWITCH__
+          entry->release_date = mktime(&parsed_time);
+#else
           entry->release_date = timegm(&parsed_time);
+#endif
 #endif
         }
       }

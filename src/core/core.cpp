@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "core.h"
+#ifdef __SWITCH__
+#include "duckstation-switch/woplay.h"
+#endif
 #include "achievements.h"
 #include "achievements_private.h"
 #include "cdrom_async_reader.h"
@@ -40,7 +43,9 @@
 
 #include "scmversion/scmversion.h"
 
+#ifndef __SWITCH__
 #include "cpuinfo.h"
+#endif
 #include "fmt/format.h"
 
 #include <csignal>
@@ -112,7 +117,9 @@ bool Core::SetAppRootAndResources(Error* error)
 
   EmuFolders::AppRoot = Path::Canonicalize(Path::GetDirectory(program_path));
 
-#ifdef __APPLE__
+#ifdef __SWITCH__
+  EmuFolders::Resources = "romfs:/resources";
+#elif defined(__APPLE__)
   // MacOS resources are inside the app bundle. We might not be running in a bundle.
   const std::optional<std::string> bundle_path = CocoaTools::GetBundlePath();
   if (bundle_path.has_value())
@@ -154,7 +161,11 @@ bool Core::SetDataRoot(Error* error)
     return true;
   }
 
-#ifdef _WIN32
+#ifdef __SWITCH__
+  EmuFolders::DataRoot = WoPlay::Active() ? "sdmc:/WoPlay/system/duckstation/runtime" : "sdmc:/switch/duckstation";
+  if (WoPlay::Active() && !FileSystem::EnsureDirectoryExists(EmuFolders::DataRoot.c_str(), false, error))
+    return false;
+#elif defined(_WIN32)
 
   // On Windows, we want to use %APPDATA%\DuckStation for data, and %LOCALAPPDATA%\DuckStation for cache.
   // Old installs use Documents\DuckStation for everything. Check this first.
@@ -299,6 +310,10 @@ bool Core::InitializeBaseSettingsLayer(std::string settings_path, Error* error)
     SetDefaultSettings(si, false, false, true, false);
   }
 
+#ifdef __SWITCH__
+  if (WoPlay::Active())
+    WoPlay::Configure(si);
+#endif
   EmuFolders::LoadConfig(si);
   EmuFolders::EnsureFoldersExist();
 
@@ -606,7 +621,9 @@ std::string Host::GetHTTPUserAgent()
 bool Core::PerformEarlyHardwareChecks(Error* error)
 {
   // This shouldn't fail... if it does, just hope for the best.
+#ifndef __SWITCH__
   cpuinfo_initialize();
+#endif
 
 #ifdef CPU_ARCH_X64
 #ifdef CPU_ARCH_SSE41
@@ -677,6 +694,9 @@ bool Core::PerformEarlyHardwareChecks(Error* error)
 
 void Core::CheckCacheLineSize()
 {
+#ifdef __SWITCH__
+  static_assert(HOST_CACHE_LINE_SIZE == 64);
+#else
   u32 max_line_size = 0;
   if (cpuinfo_initialize())
   {
@@ -715,6 +735,7 @@ void Core::CheckCacheLineSize()
       "Cache line size mismatch. This build was compiled with {} byte lines, but the system has {} byte lines.",
       HOST_CACHE_LINE_SIZE, max_line_size);
   }
+#endif
 }
 
 void Core::LogStartupInformation()
@@ -727,12 +748,16 @@ void Core::LogStartupInformation()
   INFO_LOG("DuckStation for {} ({}){}", TARGET_OS_STR, CPU_ARCH_STR, suffix);
   INFO_LOG("Version: {} [{}]", g_scm_tag_str, g_scm_branch_str);
   INFO_LOG("SCM Timestamp: {}", g_scm_date_str);
+#ifdef __SWITCH__
+  INFO_LOG("Host CPU: ARM Cortex-A57");
+#else
   if (const cpuinfo_package* package = cpuinfo_initialize() ? cpuinfo_get_package(0) : nullptr) [[likely]]
   {
     INFO_LOG("Host CPU: {}", package->name);
     INFO_LOG("CPU has {} logical processor(s) and {} core(s) across {} cluster(s).", package->processor_count,
              package->core_count, package->cluster_count);
   }
+#endif
 
 #ifdef DYNAMIC_HOST_PAGE_SIZE
   INFO_LOG("Host Page Size: {} bytes", HOST_PAGE_SIZE);

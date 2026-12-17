@@ -610,6 +610,10 @@ void OpenGLDevice::DestroyDevice()
   if (!m_gl_context)
     return;
 
+#ifdef __SWITCH__
+  if (m_gl_context->IsCurrent() && glad_glFinish)
+    glFinish();
+#endif
   DestroyBuffers();
 
   m_gl_context->DoneCurrent();

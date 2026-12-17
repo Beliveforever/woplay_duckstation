@@ -1288,7 +1288,8 @@ bool FullscreenUI::LoadBackgroundShader(const std::string& path, Error* error)
     return false;
   }
 
-  const ShaderGen shadergen(g_gpu_device->GetRenderAPI(), GPUShaderLanguage::GLSLVK, false, false);
+  constexpr GPUShaderLanguage background_language = GPUShaderLanguage::GLSLVK;
+  const ShaderGen shadergen(g_gpu_device->GetRenderAPI(), background_language, false, false);
   const auto uniforms = {"vec2 u_display_size", "vec2 u_rcp_display_size", "vec4 u_accent_color", "vec4 u_prerotation",
                          "float u_time",        "float u_light_theme"};
 
@@ -1306,7 +1307,7 @@ bool FullscreenUI::LoadBackgroundShader(const std::string& path, Error* error)
     #endif
   })";
   std::unique_ptr<GPUShader> vs =
-    g_gpu_device->CreateShader(GPUShaderStage::Vertex, GPUShaderLanguage::GLSLVK, shader.str(), error);
+    g_gpu_device->CreateShader(GPUShaderStage::Vertex, background_language, shader.str(), error);
   if (!vs)
     return false;
 
@@ -1319,7 +1320,7 @@ bool FullscreenUI::LoadBackgroundShader(const std::string& path, Error* error)
   shader << std::string_view(shader_body.value()).substr(main_pos + 11);
 
   std::unique_ptr<GPUShader> fs =
-    g_gpu_device->CreateShader(GPUShaderStage::Fragment, GPUShaderLanguage::GLSLVK, shader.str(), error);
+    g_gpu_device->CreateShader(GPUShaderStage::Fragment, background_language, shader.str(), error);
   if (!fs)
     return false;
 
@@ -1629,7 +1630,12 @@ void FullscreenUI::DrawStartGameWindow()
 
   ImGui::PushStyleColor(ImGuiCol_Text, UIStyle.BackgroundTextColor);
 
-  if (BeginHorizontalMenu("start_game_window", menu_pos, menu_size, GetTransparentBackgroundColor(), 4))
+#ifdef __SWITCH__
+  constexpr int items = 3;
+#else
+  constexpr int items = 4;
+#endif
+  if (BeginHorizontalMenu("start_game_window", menu_pos, menu_size, GetTransparentBackgroundColor(), items))
   {
     ResetFocusHere();
 
@@ -1640,12 +1646,14 @@ void FullscreenUI::DrawStartGameWindow()
       DoStartFile();
     }
 
+#ifndef __SWITCH__
     if (UserThemeableHorizontalButton("fullscreenui/start-disc.png", "fullscreenui/start-disc.svg",
                                       FSUI_VSTR("Start Disc"),
                                       FSUI_VSTR("Start a game from a disc in your PC's DVD drive.")))
     {
       DoStartDisc();
     }
+#endif
 
     if (UserThemeableHorizontalButton("fullscreenui/start-bios.png", "fullscreenui/start-bios.svg",
                                       FSUI_VSTR("Start BIOS"),
@@ -1697,7 +1705,12 @@ void FullscreenUI::DrawExitWindow()
 
   ImGui::PushStyleColor(ImGuiCol_Text, UIStyle.BackgroundTextColor);
 
-  if (BeginHorizontalMenu("exit_window", menu_pos, menu_size, GetTransparentBackgroundColor(), 3))
+#ifdef __SWITCH__
+  constexpr int items = 2;
+#else
+  constexpr int items = 3;
+#endif
+  if (BeginHorizontalMenu("exit_window", menu_pos, menu_size, GetTransparentBackgroundColor(), items))
   {
     ResetFocusHere();
 
@@ -1714,12 +1727,14 @@ void FullscreenUI::DrawExitWindow()
       DoRequestExit();
     }
 
+#ifndef __SWITCH__
     if (UserThemeableHorizontalButton("fullscreenui/desktop-mode.png", "fullscreenui/desktop-mode.svg",
                                       FSUI_VSTR("Desktop Mode"),
                                       FSUI_VSTR("Exits Big Picture mode, returning to the desktop interface.")))
     {
       DoDesktopMode();
     }
+#endif
   }
   EndHorizontalMenu();
 

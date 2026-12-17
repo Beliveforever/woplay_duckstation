@@ -935,6 +935,24 @@ std::unique_ptr<PostProcessing::Shader> PostProcessing::TryLoadingShader(const s
   if (!error)
     error = &local_error;
 
+#ifdef __SWITCH__
+  // The WoPlay picker supplies absolute SD paths. Resolve includes relative to the selected file.
+  if (shader_name.starts_with("sdmc:/"))
+  {
+    const auto extension = Path::GetExtension(shader_name);
+    auto shader = std::make_unique<SlangShader>();
+    if (StringUtil::EqualNoCase(extension, "slang"))
+    {
+      const auto preset = fmt::format("shaders = 1\nshader0 = \"{}\"\n", Path::GetFileName(shader_name));
+      if (!shader->LoadFromString(shader_name, shader_name, preset, error))
+        return {};
+    }
+    else if (!StringUtil::EqualNoCase(extension, "slangp") ||
+             !shader->LoadFromFile(shader_name, shader_name.c_str(), error))
+      return {};
+    return shader;
+  }
+#endif
   // Try the user directory first, then resources.
   for (const std::string& dir : {EmuFolders::Shaders, Path::Combine(EmuFolders::Resources, "shaders")})
   {

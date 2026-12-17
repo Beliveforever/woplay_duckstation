@@ -2691,14 +2691,14 @@ public:
   ALWAYS_INLINE bool rempty() const
   {
     // !any((x, y) < (z, w)) i.e. !not_empty
-    return (vget_lane_u64(vreinterpret_u64_f32(vclt_f32(vget_low_f32(v4s), vget_high_f32(v4s))), 0) !=
+    return (vget_lane_u64(vreinterpret_u64_u32(vclt_f32(vget_low_f32(v4s), vget_high_f32(v4s))), 0) !=
             0xFFFFFFFFFFFFFFFFULL);
   }
 
   ALWAYS_INLINE bool rvalid() const
   {
     // !all((x, y) >= (z, w))
-    return (vget_lane_u64(vreinterpret_u64_f32(vcge_f32(vget_low_f32(v4s), vget_high_f32(v4s))), 0) == 0);
+    return (vget_lane_u64(vreinterpret_u64_u32(vcge_f32(vget_low_f32(v4s), vget_high_f32(v4s))), 0) == 0);
   }
 
   ALWAYS_INLINE GSVector4 runion(const GSVector4 v) const { return min(v).blend32<0xc>(max(v)); }

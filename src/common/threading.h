@@ -7,6 +7,10 @@
 #include "types.h"
 
 #include <atomic>
+#ifdef __SWITCH__
+#include <pthread.h>
+#include <semaphore.h>
+#endif
 
 #if defined(_DEBUG) || defined(_DEVEL)
 #define THREADING_DEBUG_CHECKS
@@ -157,6 +161,8 @@ private:
   static constexpr u32 NATIVE_STORAGE_SIZE = 48;
 #elif defined(__linux__)
   static constexpr u32 NATIVE_STORAGE_SIZE = (sizeof(void*) == 8) ? 40 : 24;
+#elif defined(__SWITCH__)
+  static constexpr u32 NATIVE_STORAGE_SIZE = sizeof(pthread_mutex_t);
 #else
 #error Unsupported platform.
 #endif
@@ -206,6 +212,8 @@ private:
   static constexpr u32 NATIVE_STORAGE_SIZE = (sizeof(void*) == 8) ? 56 : 40;
 #elif defined(__linux__)
   static constexpr u32 NATIVE_STORAGE_SIZE = (sizeof(void*) == 8) ? 56 : 32;
+#elif defined(__SWITCH__)
+  static constexpr u32 NATIVE_STORAGE_SIZE = sizeof(pthread_rwlock_t);
 #else
 #error Unsupported platform.
 #endif
@@ -287,6 +295,9 @@ private:
 #elif defined(__APPLE__) || defined(__linux__)
   static constexpr u32 NATIVE_STORAGE_SIZE = 48;
   static constexpr u32 NATIVE_STORAGE_ALIGNMENT = 8;
+#elif defined(__SWITCH__)
+  static constexpr u32 NATIVE_STORAGE_SIZE = sizeof(pthread_cond_t);
+  static constexpr u32 NATIVE_STORAGE_ALIGNMENT = alignof(pthread_cond_t);
 #else
 #error Unsupported platform.
 #endif
@@ -318,6 +329,8 @@ private:
   void* m_data = nullptr;
 #elif defined(__linux__)
   static constexpr u32 NATIVE_STORAGE_SIZE = (sizeof(void*) == 8) ? 32 : 16;
+#elif defined(__SWITCH__)
+  static constexpr u32 NATIVE_STORAGE_SIZE = sizeof(sem_t);
 #else
 #error Unsupported platform.
 #endif

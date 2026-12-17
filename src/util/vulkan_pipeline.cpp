@@ -64,6 +64,7 @@ std::unique_ptr<GPUShader> VulkanDevice::CreateShaderFromSource(GPUShaderStage s
 {
   if (language == GPUShaderLanguage::SPV)
   {
+#ifndef __SWITCH__
     // Optimize the SPIR-V if we're not using a debug device.
     std::optional<DynamicHeapArray<u8>> optimized_spv;
     if (!m_debug_device)
@@ -77,6 +78,7 @@ std::unique_ptr<GPUShader> VulkanDevice::CreateShaderFromSource(GPUShaderStage s
         source = std::string_view(reinterpret_cast<const char*>(optimized_spv->data()), optimized_spv->size());
     }
 
+#endif
     if (out_binary)
       out_binary->assign(reinterpret_cast<const u8*>(source.data()), source.length());
 

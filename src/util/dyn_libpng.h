@@ -41,6 +41,10 @@ class Error;
   X(png_get_image_height)           /* ordinal 116 */                                                                  \
   X(png_get_bit_depth)              /* ordinal 117 */                                                                  \
   X(png_get_color_type)             /* ordinal 118 */                                                                  \
+  DYN_APNG_FUNCTIONS(X)
+
+#ifdef PNG_APNG_SUPPORTED
+#define DYN_APNG_FUNCTIONS(X) \
   X(png_set_acTL)                   /* ordinal 261 */                                                                  \
   X(png_get_num_frames)             /* ordinal 262 */                                                                  \
   X(png_get_next_frame_width)       /* ordinal 266 */                                                                  \
@@ -50,6 +54,10 @@ class Error;
   X(png_read_frame_head)            /* ordinal 276 */                                                                  \
   X(png_write_frame_head)           /* ordinal 278 */                                                                  \
   X(png_write_frame_tail)           /* ordinal 279 */
+
+#else
+#define DYN_APNG_FUNCTIONS(X)
+#endif
 
 struct DynLibPNG
 {

@@ -971,7 +971,13 @@ GPUTextureFormat GPU_HW::GetDepthBufferFormat() const
 
 bool GPU_HW::CreatePersistentBuffers(Error* error)
 {
+#ifdef __SWITCH__
+  // Use the fragment conversion path for VRAM readback. Eden does not implement
+  // the Maxwell instructions for the compute shader's workgroup shuffle.
+  constexpr bool shader_write = false;
+#else
   const bool shader_write = g_gpu_device->GetFeatures().compute_shaders;
+#endif
   if (g_gpu_device->GetFeatures().memory_import)
   {
     m_vram_readback_download_texture =

@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "fullscreenui_widgets.h"
+#ifdef __SWITCH__
+#include "duckstation-switch/woplay.h"
+#endif
 #include "core.h"
 #include "fullscreenui.h"
 #include "gpu_backend.h"
@@ -7876,6 +7879,11 @@ void FullscreenUI::RenderLoadingScreen(std::string_view image, std::string_view 
                                        s32 progress_min /*= -1*/, s32 progress_max /*= -1*/,
                                        s32 progress_value /*= -1*/)
 {
+#ifdef __SWITCH__
+  // Shader compilation presents directly, even without a fullscreen UI.
+  if (WoPlay::Active())
+    return;
+#endif
   if (progress_min < progress_max)
   {
     UpdateLoadingScreenProgress(progress_min, progress_max, progress_value);
@@ -7948,6 +7956,11 @@ void FullscreenUI::OpenOrUpdateLoadingScreen(std::string_view image, std::string
                                              std::string_view caption /* =  */, s32 progress_min /* = -1 */,
                                              s32 progress_max /* = -1 */, s32 progress_value /* = -1 */)
 {
+#ifdef __SWITCH__
+  // Deferred progress callbacks would otherwise wake the idle renderer.
+  if (WoPlay::Active())
+    return;
+#endif
   const std::unique_lock lock(s_state.shared_state_mutex);
   const bool was_loading_screen_open = std::exchange(s_state.loading_screen_open, true);
 

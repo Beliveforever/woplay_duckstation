@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "video_thread.h"
+#ifdef __SWITCH__
+#include "duckstation-switch/woplay.h"
+#endif
 #include "core.h"
 #include "fullscreenui.h"
 #include "gpu.h"
@@ -164,6 +167,10 @@ bool VideoThread::ProcessStartup(Error* error)
   s_state.run_idle_reasons = static_cast<u16>(RunIdleReason::NoGPUBackend);
 
   // Thread is always started/persists regardless of whether it is used or not.
+#ifdef __SWITCH__
+  // Also owns the WoPlay ImGui and Vulkan menu backend while the core is paused.
+  s_state.thread.SetStackSize(2 * 1024 * 1024);
+#endif
   if (!s_state.thread.Start(&VideoThread::VideoThreadEntryPoint)) [[unlikely]]
   {
     Error::SetStringView(error, "Failed to start video thread.");
@@ -896,6 +903,24 @@ bool VideoThread::CreateDeviceOnThread(RenderAPI api, bool fullscreen, bool star
 
   if (start_fullscreen_ui)
     FullscreenUI::Initialize();
+
+#ifdef __SWITCH__
+  // Replace the launcher's last frame before the game pipelines are compiled.
+  // Use the game swap chain on its owning thread, without starting an idle UI.
+  if (WoPlay::Active() && !imgui_was_initialized)
+  {
+    if (GPUSwapChain* swap = g_gpu_device->GetMainSwapChain())
+    {
+      GPUPresentResult result = g_gpu_device->BeginPresent(swap, 0xff000000);
+      if (result == GPUPresentResult::OK)
+        result = g_gpu_device->EndPresent(swap, false);
+      if (result != GPUPresentResult::OK)
+        WARNING_LOG("WoPlay initial black frame failed ({})", static_cast<int>(result));
+      else
+        INFO_LOG("WoPlay initial black frame submitted");
+    }
+  }
+#endif
 
   if (const GPUSwapChain* swap_chain = g_gpu_device->GetMainSwapChain())
     s_state.render_window_info = swap_chain->GetWindowInfo();

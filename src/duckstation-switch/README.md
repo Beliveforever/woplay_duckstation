@@ -1,0 +1,77 @@
+# DuckStation for Switch 0.0.7
+
+This Switch port supports WoPlay PS1 sessions and standalone launches. A direct game path in `argv[1]` takes priority. With no path the host opens a matching DuckStation session from WoPlay, or starts the standalone UI if no matching session exists.
+
+## Build
+
+From the repository root in MSYS2 with devkitPro, devkitA64, libnx, portlibs, CMake, Ninja, curl, tar and Python 3 with pip installed, run
+
+```sh
+JOBS=8 bash -o igncr scripts/build-switch.sh
+```
+
+The rewind timeline uses the same header as PPSSPP at `../woplay-mgba/gbastation/rewind_timeline.hpp`. The menu reads Slang metadata using TicoSlang and SPIRV-Reflect from the adjacent `../woplay-snes9x/tico` tree. The script also builds the WoPlay native session library and Vulkan pause menu from the adjacent `../GBAStationEX/tools/cores/native` checkout in `build-nx/woplay` with `WOPLAY_SIMPLE_VULKAN=ON`. Keep the SDK and core changes together. The build links the mesa-switch 26.3.1 NVK Vulkan ICD statically. It uses a VI surface, glslang for GLSL to SPIR-V compilation and the NVK copy engine for uploads and readbacks. EGL and glapi satisfy SDL3 linkage. The renderer uses Vulkan. The build also uses Switch portlibs for FreeType, HarfBuzz, PNG, JPEG, WebP, curl, mbedTLS, bzip2, zstd and zlib. The script fetches and verifies the extra source archives and creates a TTF copy of the WOFF2 icon font under build-nx. It does not change the original font.
+
+Set the MESA_SDK environment variable to override the default `../mesa-switch/mesa-unified-install-26.3.1/opt/devkitpro/portlibs/switch` before running the script. The linker aliases two internal NVK transfer entry points to the copy engine functions from this SDK. Check their signatures when upgrading Mesa. The script localizes Vulkan exports in a generated object under build-nx to avoid collisions with DuckStation's function pointers.
+
+The following CMake path options default to existing checkouts relative to this repository. Pass overrides such as `-DSDLROOT=/path/to/prefix` to the script when needed.
+
+| Option | Workspace path | Input |
+| --- | --- | --- |
+| GLSLANG | ../woplay-mupen64plus/tico/deps/glslang | glslang C interface |
+| GLSLANG_BUILD | ../woplay-mupen64plus/build_glslang_nx | Switch glslang and default resource limits archives |
+| SDLROOT | ../nagaa_ppsspp-nx/build-switch-deps/sdl-prefix | Switch SDL3 headers and libSDL3.a |
+| SQLITE | ../woplay-mgba/src/third-party/sqlite3 | SQLite amalgamation |
+| SPIRV | ../woplay_dolphin-nx/Externals/spirv_cross/SPIRV-Cross | SPIRV-Cross core, GLSL and C API sources |
+| WOPLAY | ../GBAStationEX | Core logging, session reader and JSON headers |
+
+## Package and launch from WoPlay
+
+From PowerShell at the repository root, use the WoPlay packager with Python 3, Pillow and the workspace core icons.
+
+```powershell
+py -3 ../GBAStationEX/tools/cores/native/package.py . switch build-nx/duckstation.nro ../release/switch/candidates/duckstation-0.0.7/duckstation-switch-0.0.7.zip
+```
+
+Install the complete module package through WoPlay. It includes settings, translations, menu assets and the NRO. Put your PS1 BIOS directly in `sdmc:/WoPlay/system/duckstation/`. Launch WoPlay with full application memory and select DuckStation for a PlayStation game. WoPlay supplies the game path, profile, memory card directory and the directory for save states. Press both stick buttons together for the shared pause menu. A confirms and B goes back.
+
+### WoPlay save locations
+
+With Switch user storage initialized by the frontend, the default paths are relative to `sdmc:/WoPlay/`.
+
+| Content | Default location |
+| --- | --- |
+| PS1 memory card | `saves/<profileId>/psx/<game-directory>/card1.mcd` |
+| DuckStation save states | `states/<profileId>/duckstation/<game-directory>/` |
+
+The card is written when the game first changes it. The state directory contains `slot-N.sav`, `auto-N.sav`, `cycle-N.sav`, matching PNG previews and `slots.ini`. The frontend determines the game directory. New libraries use a filename stem with an identifier or hash. Older libraries can retain a different mapping, and imported saves can point to an external directory. Use the game's file locations in WoPlay to check the actual paths. Without a user storage binding, the SDK can fall back to profile-local directories under `userdata/profiles/`.
+
+The save and load pages share three independent groups. Use L/R to change groups. Each starts at ten slots and supports adding, naming and deleting slots. Manual saves still use `slot-N.sav`. A confirmed exit writes `auto-N.sav` unless disabled. Quick save writes `cycle-N.sav` and quick load reads the newest cycle save. Automatic and quick saves fill empty slots first, then replace the oldest. Keep `slots.ini` and the PNG previews alongside the native saves. Double-tap ZL within three seconds to undo a load when enabled.
+
+Bind fast forward, quick save, quick load and rewind in Controls. Fast forward supports hold or toggle, 1.5x to 4x or unlimited, and a separate volume. The existing dedicated toggle binding still works. Rewind starts recording only after binding the action. Open the timeline with that binding or from the pause menu, select with left/right, press A to restore or B to cancel. Changing the recording settings clears the in-memory history. The limit is 192 MiB for native memory states and thumbnails, so the active number of points can be lower than the requested count.
+
+When launched by WoPlay, the Switch host boots directly into the game and submits a black frame on the game swapchain before compiling pipelines. Native landing and loading screens stay hidden. This does not skip shader compilation or the emulated PS1 boot sequence. The WoPlay pause menu and runtime notifications remain available. Standalone launches retain the native interface and loading progress.
+
+The video thread drains game work and uses the existing Vulkan device and swapchain for the menu. It waits for each menu submission before reusing or freeing the menu buffers. The SDK's single-screen backend runs inline on that thread. Save previews come from DuckStation's embedded state screenshot, so opening the menu does not require a framebuffer readback.
+
+For a hardware pause failure, enable WoPlay file logging at Info or more verbose. Check the last pause request, game queue idle marker and first completed frame fence in `sdmc:/WoPlay/Fronter/logs/psx/duckstation.log` (or `.log.previous` after one restart). These distinguish failure before the handoff, during initialization and after the first frame. Keep the game and BIOS out of the report.
+
+By default the core mirrors VRAM in software for reliable save state readbacks. This can cost CPU time. On exit the host releases menu and game resources, then schedules the session return program with the original ID through libnx. WoPlay handles the HOME flag for desktop sessions. Testing the NRO directly in Eden does not exercise an hbmenu chainload.
+
+### Display and controls
+
+In the Display page, use L/R to open the Overlay and Shader tabs. Local overlay files go in `sdmc:/WoPlay/overlays/psx/`. A transparent PNG can frame the game above or below its viewport. The shader browser starts at `sdmc:/WoPlay/shaders/retroarch-slang/`. Keep a preset's referenced sources, include files and textures together with the `.slangp` file. Direct `.slang` files work as single-pass stages. The menu also supports stacked layers, parameter overrides and a built-in texture filter mode. DuckStation processes the game image before blending the overlay.
+
+The Controls page uses the shared controller diagram. Select a button and press A to edit, or X for quick binding. Move right to reach the scrolling shortcut and analog direction list. Existing `Pad1/` and `Hotkeys/` bindings remain in use.
+
+## Standalone mode
+
+Copy `build-nx/duckstation.nro` to `sdmc:/switch/duckstation/duckstation.nro`. Launch through hbmenu with full application memory. Supply your own BIOS under `sdmc:/switch/duckstation/bios/` and disc images under `sdmc:/switch/duckstation/games/`. The first controller is configured automatically. Press both stick buttons to pause. By default Switch B selects and Switch A cancels.
+
+Settings, memory cards and save states live under `sdmc:/switch/duckstation/`. Logging follows the WoPlay advanced.logging settings. The log is `sdmc:/WoPlay/Fronter/logs/psx/duckstation.log`.
+
+First launch migrates the 0.0.1 interpreter and OpenGL defaults to Recompiler and Vulkan. The Switch/VulkanJITDefaults key prevents repeating the migration. ARM64 JIT uses a 48 MiB libnx CodeMemory allocation with separate writable and executable mappings. RAM blocks check guest code on entry with fastmem disabled. If CodeMemory is unavailable, the log reports fallback to the interpreter for that run.
+
+For an Eden smoke test, disable Eden's GPU Macro JIT in an isolated profile. This leaves the PS1 recompiler enabled. Check the core log for the Mesa version, hardware framebuffer and compiled guest PC. A BIOS startup begins at 0xBFC00000. Confirm the rendered image, pause, close the session and start another session before exiting.
+
+Physical disc drives, APNG, the desktop debugger and Discord integration are unavailable. Test performance and hbmenu handoff on hardware. BIOS-only sessions without a game serial cannot create a per-game resume state.

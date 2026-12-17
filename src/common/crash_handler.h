@@ -20,7 +20,7 @@ bool Install(CleanupHandler cleanup_handler);
 void SetWriteDirectory(std::string_view dump_directory);
 void WriteDumpForCaller(std::string_view message);
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__SWITCH__)
 
 // Allow crash handler to be invoked from a signal.
 void CrashSignalHandler(int signal, siginfo_t* siginfo, void* ctx);

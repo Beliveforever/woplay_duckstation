@@ -33,6 +33,8 @@ enum class PageProtect : u32
   ReadWriteExecute = VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE,
 };
 
+#elif defined(__SWITCH__)
+enum class PageProtect : u32 { NoAccess, ReadOnly, ReadWrite, ReadExecute, ReadWriteExecute };
 #else
 
 #include <sys/mman.h>

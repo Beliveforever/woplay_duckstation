@@ -220,7 +220,7 @@ void Timer::SleepUntil(Value value, bool exact)
   else
   {
     // Apple doesn't have TIMER_ABSTIME, so fall back to nanosleep in such a case.
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__SWITCH__)
     for (;;)
     {
       const Value current_time = GetCurrentValue();

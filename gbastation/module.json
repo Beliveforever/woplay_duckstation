@@ -1,0 +1,47 @@
+{
+  "id": "duckstation",
+  "name": "DuckStation",
+  "nro": "duckstation.nro",
+  "version": "0.0.7",
+  "settings": "../../config/cores/duckstation/settings.json",
+  "system_dir": "duckstation",
+  "displayPresetOptions": [
+    "Display/AspectRatio",
+    "Display/Scaling",
+    "Display/ShowFPS",
+    "GPU/ResolutionScale",
+    "GPU/TextureFilter",
+    "GPU/PGXPEnable",
+    "GPU/WidescreenHack",
+    "overlayEnabled",
+    "overlayPath",
+    "overlayLayer",
+    "shaderEnabled",
+    "shaderPreset",
+    "shaderParameters"
+  ],
+  "systems": [
+    {
+      "slug": "psx",
+      "title": "PlayStation",
+      "short_title": "PS1",
+      "extensions": [
+        ".bin",
+        ".cue",
+        ".chd",
+        ".img",
+        ".iso",
+        ".pbp",
+        ".m3u",
+        ".ccd",
+        ".mds",
+        ".ecm",
+        ".exe",
+        ".ps-exe",
+        ".psf",
+        ".minipsf"
+      ],
+      "disc_based": true
+    }
+  ]
+}

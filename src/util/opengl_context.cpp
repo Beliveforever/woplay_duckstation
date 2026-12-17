@@ -133,7 +133,10 @@ std::unique_ptr<OpenGLContext> OpenGLContext::Create(WindowInfo& wi, SurfaceHand
   }
 
   std::unique_ptr<OpenGLContext> context;
-#if defined(_WIN32) && !defined(_M_ARM64)
+#ifdef __SWITCH__
+  extern std::unique_ptr<OpenGLContext> CreateSwitchContext(WindowInfo&, SurfaceHandle*, Error*);
+  context = CreateSwitchContext(wi, surface, error);
+#elif defined(_WIN32) && !defined(_M_ARM64)
   context = OpenGLContextWGL::Create(wi, surface, versions_to_try, error);
 #elifdef __APPLE__
   context = OpenGLContextAGL::Create(wi, surface, versions_to_try, error);

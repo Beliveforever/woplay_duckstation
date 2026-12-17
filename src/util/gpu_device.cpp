@@ -1538,6 +1538,10 @@ std::unique_ptr<GPUDevice> GPUDevice::CreateDeviceForAPI(RenderAPI api)
 std::optional<DynamicHeapArray<u8>> GPUDevice::OptimizeVulkanSpv(std::span<const u8> spirv, Error* error,
                                                                   bool preserve_stage_interface)
 {
+#ifdef __SWITCH__
+  Error::SetStringView(error, "SPIR-V compilation unavailable on Switch");
+  return std::nullopt;
+#else
   std::optional<DynamicHeapArray<u8>> ret;
 
   if (spirv.size() < sizeof(u32) * 2)
@@ -1594,6 +1598,7 @@ std::optional<DynamicHeapArray<u8>> GPUDevice::OptimizeVulkanSpv(std::span<const
   g_dyn_shaderc.shaderc_result_release(result);
   g_dyn_shaderc.shaderc_compile_options_release(options);
   return ret;
+#endif
 }
 
 bool GPUDevice::CompileGLSLShaderToVulkanSpv(GPUShaderStage stage, GPUShaderLanguage source_language,
@@ -1601,6 +1606,11 @@ bool GPUDevice::CompileGLSLShaderToVulkanSpv(GPUShaderStage stage, GPUShaderLang
                                              bool nonsemantic_debug_info, DynamicHeapArray<u8>* out_binary,
                                              Error* error, bool preserve_stage_interface)
 {
+#ifdef __SWITCH__
+  extern bool SwitchCompileShader(GPUShaderStage, GPUShaderLanguage, std::string_view, const char*,
+                                  DynamicHeapArray<u8>*, Error*);
+  return SwitchCompileShader(stage, source_language, source, entry_point, out_binary, error);
+#else
   static constexpr const std::array<shaderc_shader_kind, static_cast<size_t>(GPUShaderStage::MaxCount)> stage_kinds = {{
     shaderc_glsl_vertex_shader,
     shaderc_glsl_fragment_shader,
@@ -1667,6 +1677,7 @@ bool GPUDevice::CompileGLSLShaderToVulkanSpv(GPUShaderStage stage, GPUShaderLang
   g_dyn_shaderc.shaderc_result_release(result);
   g_dyn_shaderc.shaderc_compile_options_release(options);
   return (status == shaderc_compilation_status_success);
+#endif
 }
 
 static void RenameGLSLVaryingMembers(spvc_compiler compiler, spvc_type_id type_id)

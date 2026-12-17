@@ -20,7 +20,9 @@
 #include "windows_headers.h"
 #else
 #include <sys/ioctl.h>
+#ifndef __SWITCH__
 #include <termios.h>
+#endif
 #include <unistd.h>
 #endif
 
@@ -170,6 +172,8 @@ bool Log::IsConsoleOutputCurrentlyAvailable()
 #ifdef _WIN32
   const HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
   return (h != NULL && h != INVALID_HANDLE_VALUE);
+#elif defined(__SWITCH__)
+  return false;
 #else
   // standard output isn't really reliable because it could be redirected to a file. check standard input for tty.
   struct termios attr;

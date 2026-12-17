@@ -20,6 +20,29 @@
 
 #include "vixl/aarch64/constants-aarch64.h"
 
+#ifdef __SWITCH__
+#include "duckstation-switch/jit.h"
+#endif
+
+static inline u8* armWritable(void* code)
+{
+#ifdef __SWITCH__
+  return SwitchJit::Writable(code);
+#else
+  return static_cast<u8*>(code);
+#endif
+}
+
+template<typename T>
+static inline T armExecutable(T cursor)
+{
+#ifdef __SWITCH__
+  return SwitchJit::Executable(cursor);
+#else
+  return cursor;
+#endif
+}
+
 #ifdef ENABLE_HOST_DISASSEMBLY
 #include "vixl/aarch64/disasm-aarch64.h"
 #endif
@@ -185,7 +208,7 @@ s64 armGetPCDisplacement(const void* current, const void* target)
 
 bool armIsInAdrpRange(vixl::aarch64::Assembler* armAsm, const void* addr)
 {
-  const void* cur = armAsm->GetCursorAddress<const void*>();
+  const void* cur = armExecutable(armAsm->GetCursorAddress<const void*>());
   const void* current_code_ptr_page =
     reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(cur) & ~static_cast<uintptr_t>(0xFFF));
   const void* ptr_page =
@@ -201,7 +224,7 @@ void armMoveAddressToReg(vixl::aarch64::Assembler* armAsm, const vixl::aarch64::
 {
   DebugAssert(reg.IsX());
 
-  const void* cur = armAsm->GetCursorAddress<const void*>();
+  const void* cur = armExecutable(armAsm->GetCursorAddress<const void*>());
   const void* current_code_ptr_page =
     reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(cur) & ~static_cast<uintptr_t>(0xFFF));
   const void* ptr_page =
@@ -226,7 +249,7 @@ void armMoveAddressToReg(vixl::aarch64::Assembler* armAsm, const vixl::aarch64::
 
 void armEmitJmp(vixl::aarch64::Assembler* armAsm, const void* ptr, bool force_inline)
 {
-  const void* cur = armAsm->GetCursorAddress<const void*>();
+  const void* cur = armExecutable(armAsm->GetCursorAddress<const void*>());
   s64 displacement = armGetPCDisplacement(cur, ptr);
   bool use_blr = !vixl::IsInt26(displacement);
   bool use_trampoline = use_blr && !armIsInAdrpRange(armAsm, ptr);
@@ -252,7 +275,7 @@ void armEmitJmp(vixl::aarch64::Assembler* armAsm, const void* ptr, bool force_in
 
 void armEmitCall(vixl::aarch64::Assembler* armAsm, const void* ptr, bool force_inline)
 {
-  const void* cur = armAsm->GetCursorAddress<const void*>();
+  const void* cur = armExecutable(armAsm->GetCursorAddress<const void*>());
   s64 displacement = armGetPCDisplacement(cur, ptr);
   bool use_blr = !vixl::IsInt26(displacement);
   bool use_trampoline = use_blr && !armIsInAdrpRange(armAsm, ptr);
@@ -279,7 +302,7 @@ void armEmitCall(vixl::aarch64::Assembler* armAsm, const void* ptr, bool force_i
 void armEmitCondBranch(vixl::aarch64::Assembler* armAsm, vixl::aarch64::Condition cond, const void* ptr)
 {
   const s64 jump_distance = static_cast<s64>(reinterpret_cast<intptr_t>(ptr) -
-                                             reinterpret_cast<intptr_t>(armAsm->GetCursorAddress<const void*>()));
+                                             reinterpret_cast<intptr_t>(armExecutable(armAsm->GetCursorAddress<const void*>())));
   // pxAssert(Common::IsAligned(jump_distance, 4));
 
   if (vixl::aarch64::Instruction::IsValidImmPCOffset(vixl::aarch64::CondBranchType, jump_distance >> 2))
@@ -292,7 +315,7 @@ void armEmitCondBranch(vixl::aarch64::Assembler* armAsm, vixl::aarch64::Conditio
     armAsm->b(&branch_not_taken, InvertCondition(cond));
 
     const s64 new_jump_distance = static_cast<s64>(reinterpret_cast<intptr_t>(ptr) -
-                                                   reinterpret_cast<intptr_t>(armAsm->GetCursorAddress<const void*>()));
+                                                   reinterpret_cast<intptr_t>(armExecutable(armAsm->GetCursorAddress<const void*>())));
     armAsm->b(new_jump_distance >> 2);
     armAsm->bind(&branch_not_taken);
   }
@@ -342,7 +365,7 @@ static void armEmitAdjustRAMReadTicks(vixl::aarch64::Assembler* armAsm, bool add
 void armEmitFarLoad(vixl::aarch64::Assembler* armAsm, const vixl::aarch64::Register& reg, const void* addr,
                     bool sign_extend_word)
 {
-  const void* cur = armAsm->GetCursorAddress<const void*>();
+  const void* cur = armExecutable(armAsm->GetCursorAddress<const void*>());
   const void* current_code_ptr_page =
     reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(cur) & ~static_cast<uintptr_t>(0xFFF));
   const void* ptr_page =
@@ -374,7 +397,7 @@ void armEmitFarLoad(vixl::aarch64::Assembler* armAsm, const vixl::aarch64::Regis
 {
   DebugAssert(tempreg.IsX());
 
-  const void* cur = armAsm->GetCursorAddress<const void*>();
+  const void* cur = armExecutable(armAsm->GetCursorAddress<const void*>());
   const void* current_code_ptr_page =
     reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(cur) & ~static_cast<uintptr_t>(0xFFF));
   const void* ptr_page =
@@ -411,7 +434,7 @@ u8* armGetJumpTrampoline(const void* target)
   }
 
   u8* start = s_trampoline_start_ptr + offset;
-  vixl::aarch64::Assembler armAsm(start, TRAMPOLINE_AREA_SIZE - offset);
+  vixl::aarch64::Assembler armAsm(armWritable(start), TRAMPOLINE_AREA_SIZE - offset);
 #ifdef VIXL_DEBUG
   vixl::CodeBufferCheckScope armAsmCheck(&armAsm, TRAMPOLINE_AREA_SIZE - offset,
                                          vixl::CodeBufferCheckScope::kDontReserveBufferSpace);
@@ -475,7 +498,7 @@ u32 CPU::CodeCache::EmitJump(void* code, const void* dst, bool flush_icache)
   DebugAssert(vixl::IsInt26(disp));
 
   const u32 new_code = B | Assembler::ImmUncondBranch(disp);
-  std::memcpy(code, &new_code, sizeof(new_code));
+  std::memcpy(armWritable(code), &new_code, sizeof(new_code));
   if (flush_icache)
     MemMap::FlushInstructionCache(code, kInstructionSize);
 
@@ -486,7 +509,7 @@ u32 CPU::CodeCache::EmitASMFunctions(void* code, u32 code_size)
 {
   using namespace vixl::aarch64;
 
-  Assembler actual_asm(static_cast<u8*>(code), code_size);
+  Assembler actual_asm(armWritable(code), code_size);
   Assembler* RESTRICT armAsm = &actual_asm;
 
 #ifdef VIXL_DEBUG
@@ -497,7 +520,7 @@ u32 CPU::CodeCache::EmitASMFunctions(void* code, u32 code_size)
   Label run_events_and_dispatch;
 
   g_recompiler_functions.enter_recompiler =
-    armAsm->GetCursorAddress<decltype(g_recompiler_functions.enter_recompiler)>();
+    armExecutable(armAsm->GetCursorAddress<decltype(g_recompiler_functions.enter_recompiler)>());
   {
 #ifdef _WIN32
     // Frame pointer setup is needed on Windows
@@ -523,13 +546,13 @@ u32 CPU::CodeCache::EmitASMFunctions(void* code, u32 code_size)
     armAsm->cmp(RWARG1, RWARG2);
     armAsm->b(&dispatch, lt);
 
-    g_recompiler_functions.run_events_and_dispatch = armAsm->GetCursorAddress<const void*>();
+    g_recompiler_functions.run_events_and_dispatch = armExecutable(armAsm->GetCursorAddress<const void*>());
     armAsm->bind(&run_events_and_dispatch);
     armEmitCall(armAsm, reinterpret_cast<const void*>(&TimingEvents::RunEvents), true);
   }
 
   armAlignCode(armAsm, Recompiler::FUNCTION_ALIGNMENT);
-  g_recompiler_functions.dispatcher = armAsm->GetCursorAddress<const void*>();
+  g_recompiler_functions.dispatcher = armExecutable(armAsm->GetCursorAddress<const void*>());
   {
     armAsm->bind(&dispatch);
 
@@ -546,7 +569,7 @@ u32 CPU::CodeCache::EmitASMFunctions(void* code, u32 code_size)
   }
 
   armAlignCode(armAsm, Recompiler::FUNCTION_ALIGNMENT);
-  g_recompiler_functions.compile_or_revalidate_block = armAsm->GetCursorAddress<const void*>();
+  g_recompiler_functions.compile_or_revalidate_block = armExecutable(armAsm->GetCursorAddress<const void*>());
   {
     armAsm->ldr(RWARG1, PTR(&g_state.pc));
     armEmitCall(armAsm, reinterpret_cast<const void*>(&CompileOrRevalidateBlock), true);
@@ -554,7 +577,7 @@ u32 CPU::CodeCache::EmitASMFunctions(void* code, u32 code_size)
   }
 
   armAlignCode(armAsm, Recompiler::FUNCTION_ALIGNMENT);
-  g_recompiler_functions.discard_and_recompile_block = armAsm->GetCursorAddress<const void*>();
+  g_recompiler_functions.discard_and_recompile_block = armExecutable(armAsm->GetCursorAddress<const void*>());
   {
     armAsm->ldr(RWARG1, PTR(&g_state.pc));
     armEmitCall(armAsm, reinterpret_cast<const void*>(&DiscardAndRecompileBlock), true);
@@ -562,7 +585,7 @@ u32 CPU::CodeCache::EmitASMFunctions(void* code, u32 code_size)
   }
 
   armAlignCode(armAsm, Recompiler::FUNCTION_ALIGNMENT);
-  g_recompiler_functions.interpret_block = armAsm->GetCursorAddress<const void*>();
+  g_recompiler_functions.interpret_block = armExecutable(armAsm->GetCursorAddress<const void*>());
   {
     armEmitCall(armAsm, reinterpret_cast<const void*>(GetInterpretUncachedBlockFunction()), true);
     armAsm->ldr(RWARG1, PTR(&g_state.pending_ticks));
@@ -575,7 +598,7 @@ u32 CPU::CodeCache::EmitASMFunctions(void* code, u32 code_size)
   // Commits a load delay carried over from the previous block, with the register index in RWARG1.
   // Only clobbers RWARG1/RWARG2/RWSCRATCH.
   armAlignCode(armAsm, Recompiler::FUNCTION_ALIGNMENT);
-  g_recompiler_functions.flush_load_delay = armAsm->GetCursorAddress<const void*>();
+  g_recompiler_functions.flush_load_delay = armExecutable(armAsm->GetCursorAddress<const void*>());
   {
     armAsm->ldr(RWARG2, PTR(&g_state.load_delay_value));
     armEmitMov(armAsm, RWSCRATCH, OFFSETOF(CPU::State, regs.r[0]));
@@ -589,12 +612,12 @@ u32 CPU::CodeCache::EmitASMFunctions(void* code, u32 code_size)
   // RWARG1 = rs, RWARG2 = cycles to add. Only clobbers RWARG1-3/RWSCRATCH, so the register cache does not need
   // flushing.
   armAlignCode(armAsm, Recompiler::FUNCTION_ALIGNMENT);
-  g_recompiler_functions.mult_ticks_signed = armAsm->GetCursorAddress<const void*>();
+  g_recompiler_functions.mult_ticks_signed = armExecutable(armAsm->GetCursorAddress<const void*>());
   {
     // rs = (rs < 0) ? ~rs : rs
     armAsm->eor(RWARG1, RWARG1, Operand(RWARG1, ASR, 31));
   }
-  g_recompiler_functions.mult_ticks_unsigned = armAsm->GetCursorAddress<const void*>();
+  g_recompiler_functions.mult_ticks_unsigned = armExecutable(armAsm->GetCursorAddress<const void*>());
   {
     // pending_ticks = max(pending_ticks + cycles, muldiv_completion_tick)
     armAsm->ldr(RWARG3, PTR(&g_state.pending_ticks));
@@ -628,7 +651,7 @@ u32 CPU::CodeCache::EmitASMFunctions(void* code, u32 code_size)
 void CPU::CodeCache::EmitAlignmentPadding(void* dst, size_t size)
 {
   constexpr u8 padding_value = 0x00;
-  std::memset(dst, padding_value, size);
+  std::memset(armWritable(dst), padding_value, size);
 }
 
 CPU::ARM64Recompiler::ARM64Recompiler() : m_emitter(PositionDependentCode), m_far_emitter(PositionIndependentCode)
@@ -639,7 +662,7 @@ CPU::ARM64Recompiler::~ARM64Recompiler() = default;
 
 const void* CPU::ARM64Recompiler::GetCurrentCodePointer()
 {
-  return armAsm->GetCursorAddress<const void*>();
+  return armExecutable(armAsm->GetCursorAddress<const void*>());
 }
 
 void CPU::ARM64Recompiler::Reset(CodeCache::Block* block, u8* code_buffer, u32 code_buffer_space, u8* far_code_buffer,
@@ -649,8 +672,8 @@ void CPU::ARM64Recompiler::Reset(CodeCache::Block* block, u8* code_buffer, u32 c
 
   // TODO: don't recreate this every time..
   DebugAssert(!armAsm);
-  m_emitter.GetBuffer()->Reset(code_buffer, code_buffer_space);
-  m_far_emitter.GetBuffer()->Reset(far_code_buffer, far_code_space);
+  m_emitter.GetBuffer()->Reset(armWritable(code_buffer), code_buffer_space);
+  m_far_emitter.GetBuffer()->Reset(armWritable(far_code_buffer), far_code_space);
   armAsm = &m_emitter;
 
 #ifdef VIXL_DEBUG
@@ -690,7 +713,7 @@ void CPU::ARM64Recompiler::SwitchToFarCode(bool emit_jump, vixl::aarch64::Condit
   DebugAssert(armAsm == &m_emitter);
   if (emit_jump)
   {
-    const s64 disp = armGetPCDisplacement(GetCurrentCodePointer(), m_far_emitter.GetCursorAddress<const void*>());
+    const s64 disp = armGetPCDisplacement(GetCurrentCodePointer(), armExecutable(m_far_emitter.GetCursorAddress<const void*>()));
     if (cond != Condition::al)
     {
       if (vixl::IsInt19(disp))
@@ -701,7 +724,7 @@ void CPU::ARM64Recompiler::SwitchToFarCode(bool emit_jump, vixl::aarch64::Condit
       {
         Label skip;
         armAsm->b(&skip, vixl::aarch64::InvertCondition(cond));
-        armAsm->b(armGetPCDisplacement(GetCurrentCodePointer(), m_far_emitter.GetCursorAddress<const void*>()));
+        armAsm->b(armGetPCDisplacement(GetCurrentCodePointer(), armExecutable(m_far_emitter.GetCursorAddress<const void*>())));
         armAsm->bind(&skip);
       }
     }
@@ -715,7 +738,7 @@ void CPU::ARM64Recompiler::SwitchToFarCode(bool emit_jump, vixl::aarch64::Condit
 
 void CPU::ARM64Recompiler::SwitchToFarCodeIfBitSet(const vixl::aarch64::Register& reg, u32 bit)
 {
-  const s64 disp = armGetPCDisplacement(GetCurrentCodePointer(), m_far_emitter.GetCursorAddress<const void*>());
+  const s64 disp = armGetPCDisplacement(GetCurrentCodePointer(), armExecutable(m_far_emitter.GetCursorAddress<const void*>()));
   if (vixl::IsInt14(disp))
   {
     armAsm->tbnz(reg, bit, disp);
@@ -724,7 +747,7 @@ void CPU::ARM64Recompiler::SwitchToFarCodeIfBitSet(const vixl::aarch64::Register
   {
     Label skip;
     armAsm->tbz(reg, bit, &skip);
-    armAsm->b(armGetPCDisplacement(GetCurrentCodePointer(), m_far_emitter.GetCursorAddress<const void*>()));
+    armAsm->b(armGetPCDisplacement(GetCurrentCodePointer(), armExecutable(m_far_emitter.GetCursorAddress<const void*>())));
     armAsm->bind(&skip);
   }
 
@@ -733,7 +756,7 @@ void CPU::ARM64Recompiler::SwitchToFarCodeIfBitSet(const vixl::aarch64::Register
 
 void CPU::ARM64Recompiler::SwitchToFarCodeIfRegZeroOrNonZero(const vixl::aarch64::Register& reg, bool nonzero)
 {
-  const s64 disp = armGetPCDisplacement(GetCurrentCodePointer(), m_far_emitter.GetCursorAddress<const void*>());
+  const s64 disp = armGetPCDisplacement(GetCurrentCodePointer(), armExecutable(m_far_emitter.GetCursorAddress<const void*>()));
   if (vixl::IsInt19(disp))
   {
     nonzero ? armAsm->cbnz(reg, disp) : armAsm->cbz(reg, disp);
@@ -742,7 +765,7 @@ void CPU::ARM64Recompiler::SwitchToFarCodeIfRegZeroOrNonZero(const vixl::aarch64
   {
     Label skip;
     nonzero ? armAsm->cbz(reg, &skip) : armAsm->cbnz(reg, &skip);
-    armAsm->b(armGetPCDisplacement(GetCurrentCodePointer(), m_far_emitter.GetCursorAddress<const void*>()));
+    armAsm->b(armGetPCDisplacement(GetCurrentCodePointer(), armExecutable(m_far_emitter.GetCursorAddress<const void*>())));
     armAsm->bind(&skip);
   }
 
@@ -754,7 +777,7 @@ void CPU::ARM64Recompiler::SwitchToNearCode(bool emit_jump, vixl::aarch64::Condi
   DebugAssert(armAsm == &m_far_emitter);
   if (emit_jump)
   {
-    const s64 disp = armGetPCDisplacement(GetCurrentCodePointer(), m_emitter.GetCursorAddress<const void*>());
+    const s64 disp = armGetPCDisplacement(GetCurrentCodePointer(), armExecutable(m_emitter.GetCursorAddress<const void*>()));
     (cond != Condition::al) ? armAsm->b(disp, cond) : armAsm->b(disp);
   }
   armAsm = &m_emitter;
@@ -1063,9 +1086,9 @@ void CPU::ARM64Recompiler::EndAndLinkBlock(const std::optional<u32>& newpc, bool
   else
   {
     const void* target = (newpc.value() == m_block->pc) ?
-                           CodeCache::CreateSelfBlockLink(m_block, armAsm->GetCursorAddress<void*>(),
-                                                          armAsm->GetBuffer()->GetStartAddress<const void*>()) :
-                           CodeCache::CreateBlockLink(m_block, armAsm->GetCursorAddress<void*>(), newpc.value());
+                           CodeCache::CreateSelfBlockLink(m_block, armExecutable(armAsm->GetCursorAddress<void*>()),
+                                                          armExecutable(armAsm->GetBuffer()->GetStartAddress<const void*>())) :
+                           CodeCache::CreateBlockLink(m_block, armExecutable(armAsm->GetCursorAddress<void*>()), newpc.value());
     armEmitJmp(armAsm, target, true);
   }
 }
@@ -1080,7 +1103,7 @@ const void* CPU::ARM64Recompiler::EndCompile(u32* code_size, u32* far_code_size)
   m_emitter.FinalizeCode();
   m_far_emitter.FinalizeCode();
 
-  u8* const code = m_emitter.GetBuffer()->GetStartAddress<u8*>();
+  u8* const code = armExecutable(m_emitter.GetBuffer()->GetStartAddress<u8*>());
   *code_size = static_cast<u32>(m_emitter.GetCursorOffset());
   *far_code_size = static_cast<u32>(m_far_emitter.GetCursorOffset());
   armAsm = nullptr;
@@ -1995,7 +2018,7 @@ void CPU::ARM64Recompiler::Compile_slt(CompileFlags cf, bool sign)
 
 vixl::aarch64::Register
 CPU::ARM64Recompiler::ComputeLoadStoreAddressArg(CompileFlags cf, const std::optional<VirtualMemoryAddress>& address,
-                                                 const std::optional<const vixl::aarch64::Register>& reg)
+                                                 const std::optional<vixl::aarch64::Register>& reg)
 {
   const u32 imm = inst->i.imm_sext32();
   if (cf.valid_host_s && imm == 0 && !reg.has_value())
@@ -2066,7 +2089,7 @@ vixl::aarch64::Register CPU::ARM64Recompiler::GenerateLoad(const vixl::aarch64::
 
     const MemOperand mem =
       MemOperand((g_settings.cpu_fastmem_mode == CPUFastmemMode::LUT) ? RXARG3 : RMEMBASE, addr_reg.X());
-    u8* start = armAsm->GetCursorAddress<u8*>();
+    u8* start = armExecutable(armAsm->GetCursorAddress<u8*>());
     switch (size)
     {
       case MemoryAccessSize::Byte:
@@ -2190,7 +2213,7 @@ void CPU::ARM64Recompiler::GenerateStore(const vixl::aarch64::Register& addr_reg
 
     const MemOperand mem =
       MemOperand((g_settings.cpu_fastmem_mode == CPUFastmemMode::LUT) ? RXARG3 : RMEMBASE, addr_reg.X());
-    u8* start = armAsm->GetCursorAddress<u8*>();
+    u8* start = armExecutable(armAsm->GetCursorAddress<u8*>());
     switch (size)
     {
       case MemoryAccessSize::Byte:
@@ -2273,7 +2296,7 @@ void CPU::ARM64Recompiler::Compile_lxx(CompileFlags cf, MemoryAccessSize size, b
       std::optional<WRegister>(WRegister(AllocateTempHostReg(HR_CALLEE_SAVED))) :
       std::optional<WRegister>();
   FlushForLoadStore(address, false, use_fastmem);
-  const Register addr = ComputeLoadStoreAddressArg(cf, address, addr_reg);
+  const Register addr = ComputeLoadStoreAddressArg(cf, address, addr_reg ? std::optional<Register>(addr_reg->W()) : std::nullopt);
   const Register data = GenerateLoad(addr, size, sign, use_fastmem, inline_scratchpad, [this, cf]() -> Register {
     if (cf.MipsT() == Reg::zero)
       return RWRET;
@@ -2389,7 +2412,7 @@ void CPU::ARM64Recompiler::Compile_lwc2(CompileFlags cf, MemoryAccessSize size, 
     g_settings.gpu_pgxp_enable ? std::optional<WRegister>(WRegister(AllocateTempHostReg(HR_CALLEE_SAVED))) :
                                  std::optional<WRegister>();
   FlushForLoadStore(address, false, use_fastmem);
-  const Register addr = ComputeLoadStoreAddressArg(cf, address, addr_reg);
+  const Register addr = ComputeLoadStoreAddressArg(cf, address, addr_reg ? std::optional<Register>(addr_reg->W()) : std::nullopt);
   const Register value =
     GenerateLoad(addr, MemoryAccessSize::Word, false, use_fastmem, inline_scratchpad, [this, action = action]() {
       return (action == GTERegisterAccessAction::CallHandler && g_settings.gpu_pgxp_enable) ?
@@ -2477,7 +2500,7 @@ void CPU::ARM64Recompiler::Compile_sxx(CompileFlags cf, MemoryAccessSize size, b
     g_settings.gpu_pgxp_enable ? std::optional<WRegister>(WRegister(AllocateTempHostReg(HR_CALLEE_SAVED))) :
                                  std::optional<WRegister>();
   FlushForLoadStore(address, true, use_fastmem);
-  const Register addr = ComputeLoadStoreAddressArg(cf, address, addr_reg);
+  const Register addr = ComputeLoadStoreAddressArg(cf, address, addr_reg ? std::optional<Register>(addr_reg->W()) : std::nullopt);
   const Register data = cf.valid_host_t ? CFGetRegT(cf) : RWARG2;
   if (!cf.valid_host_t)
     MoveTToReg(RWARG2, cf);
@@ -2874,7 +2897,7 @@ u32 CPU::Recompiler::CompileLoadStoreThunk(void* thunk_code, u32 thunk_space, vo
                                            u8 address_register, u8 data_register, MemoryAccessSize size, bool is_signed,
                                            bool is_load, bool inline_scratchpad)
 {
-  Assembler arm_asm(static_cast<u8*>(thunk_code), thunk_space);
+  Assembler arm_asm(armWritable(thunk_code), thunk_space);
   Assembler* armAsm = &arm_asm;
 
 #ifdef VIXL_DEBUG

@@ -16,6 +16,9 @@ enum class WindowInfoType : u8
   Wayland,
   MacOS,
   Android,
+#ifdef __SWITCH__
+  Switch,
+#endif
 };
 
 enum class WindowInfoPrerotation : u8

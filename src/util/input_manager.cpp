@@ -254,6 +254,8 @@ static constexpr const std::array s_key_code_data = {
 #define KEY_ENTRY(ename, usb, evdev, xkb, win, mac, name, icon_name) KeyCodeData{usb, win, name, icon_name},
 #elifdef __APPLE__
 #define KEY_ENTRY(ename, usb, evdev, xkb, win, mac, name, icon_name) KeyCodeData{usb, mac, name, icon_name},
+#elifdef __SWITCH__
+#define KEY_ENTRY(ename, usb, evdev, xkb, win, mac, name, icon_name) KeyCodeData{usb, usb & 0xffff, name, icon_name},
 #elifdef __linux__
 #define KEY_ENTRY(ename, usb, evdev, xkb, win, mac, name, icon_name) KeyCodeData{usb, xkb, name, icon_name},
 #endif

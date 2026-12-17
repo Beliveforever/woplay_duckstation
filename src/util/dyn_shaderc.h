@@ -30,7 +30,9 @@
 struct DynShaderc
 {
 #define ADD_FUNC(F) decltype(&::F) F;
+#ifndef __SWITCH__
   DYN_SHADERC_FUNCTIONS(ADD_FUNC)
+#endif
 #undef ADD_FUNC
 
   shaderc_compiler_t compiler;

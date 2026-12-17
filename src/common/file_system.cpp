@@ -361,7 +361,9 @@ static inline void PathAppendString(std::string& dst, const T& src)
 
 bool Path::IsAbsolute(std::string_view path)
 {
-#ifdef _WIN32
+#ifdef __SWITCH__
+  return path.starts_with("sdmc:/") || path.starts_with("romfs:/") || path.starts_with("/");
+#elif defined(_WIN32)
   return (path.length() >= 3 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
           path[1] == ':' && (path[2] == '/' || path[2] == '\\')) ||
          IsUNCPath(path);
@@ -372,6 +374,11 @@ bool Path::IsAbsolute(std::string_view path)
 
 std::string Path::RealPath(std::string_view path)
 {
+#ifdef __SWITCH__
+  // devoptab mount names are roots, and neither sdmc nor RomFS supports symlinks.
+  if (path.starts_with("sdmc:/") || path.starts_with("romfs:/"))
+    return Canonicalize(path);
+#endif
   // Resolve non-absolute paths first.
   std::string abs_path;
   std::vector<std::string_view> components;
@@ -883,7 +890,9 @@ std::vector<std::string> FileSystem::GetRootDirectoryList()
 {
   std::vector<std::string> results;
 
-#if defined(_WIN32)
+#if defined(__SWITCH__)
+  results.emplace_back("sdmc:/");
+#elif defined(_WIN32)
   char buf[256];
   const DWORD size = GetLogicalDriveStringsA(sizeof(buf), buf);
   if (size != 0 && size < (sizeof(buf) - 1))
@@ -2997,6 +3006,27 @@ bool FileSystem::RenamePath(const char* old_path, const char* new_path, Error* e
 {
   if (rename(old_path, new_path) != 0)
   {
+#ifdef __SWITCH__
+    // Horizon cannot replace an existing file via rename. Keep the previous
+    // contents until the new file is in place, including on an SD write error.
+    if (errno == EEXIST && FileExists(old_path) && FileExists(new_path))
+    {
+      if (std::strcmp(old_path, new_path) == 0)
+        return true;
+      const std::string backup = std::string(new_path) + ".replace-backup";
+      if (rename(new_path, backup.c_str()) == 0)
+      {
+        if (rename(old_path, new_path) == 0)
+        {
+          std::remove(backup.c_str());
+          return true;
+        }
+        const int saved_errno = errno;
+        rename(backup.c_str(), new_path);
+        errno = saved_errno;
+      }
+    }
+#endif
     Error::SetErrno(error, "rename() failed: ", errno);
     return false;
   }
@@ -3101,6 +3131,8 @@ std::string FileSystem::GetProgramPath(Error* error)
 
   buffer[cb] = '\0';
   return buffer;
+#elif defined(__SWITCH__)
+  return "sdmc:/switch/duckstation/duckstation.nro";
 #else
 #error Not implemented.
   return {};

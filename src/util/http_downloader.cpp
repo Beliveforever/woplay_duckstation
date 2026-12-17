@@ -1217,12 +1217,14 @@ void HTTPDownloader::WorkerThreadEntryPoint()
 {
   Threading::SetNameOfCurrentThread("HTTPDownloaderCurl Worker Thread");
 
+#ifndef __SWITCH__
   // Apparently OpenSSL can fire SIGPIPE...
   sigset_t block_mask = {};
   sigemptyset(&block_mask);
   sigaddset(&block_mask, SIGPIPE);
   if (pthread_sigmask(SIG_BLOCK, &block_mask, nullptr) != 0)
     WARNING_LOG("Failed to block SIGPIPE");
+#endif
 
   for (;;)
   {

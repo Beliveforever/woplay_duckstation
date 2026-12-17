@@ -5,7 +5,9 @@
 #include "gpu.h"
 #include "gpu_helpers.h"
 
+#ifndef __SWITCH__
 #include "cpuinfo.h"
+#endif
 
 #include "common/assert.h"
 #include "common/gsvector.h"

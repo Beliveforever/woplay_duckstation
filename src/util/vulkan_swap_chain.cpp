@@ -60,6 +60,22 @@ VulkanSwapChain::~VulkanSwapChain()
 
 bool VulkanSwapChain::CreateSurface(VkPhysicalDevice physical_device, Error* error)
 {
+#ifdef VK_USE_PLATFORM_VI_NN
+  if (m_window_info.type == WindowInfoType::Switch)
+  {
+    if (!vkCreateViSurfaceNN || !m_window_info.window_handle)
+    {
+      Error::SetStringView(error, "Switch VI surface unavailable");
+      return false;
+    }
+    const VkViSurfaceCreateInfoNN info{VK_STRUCTURE_TYPE_VI_SURFACE_CREATE_INFO_NN, nullptr, 0,
+                                        m_window_info.window_handle};
+    const VkResult result = vkCreateViSurfaceNN(VulkanLoader::GetVulkanInstance(), &info, nullptr, &m_surface);
+    if (result != VK_SUCCESS)
+      Vulkan::SetErrorObject(error, "vkCreateViSurfaceNN failed: ", result);
+    return result == VK_SUCCESS;
+  }
+#endif
 #if defined(VK_USE_PLATFORM_WIN32_KHR)
   if (m_window_info.type == WindowInfoType::Win32)
   {

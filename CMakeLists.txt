@@ -22,6 +22,11 @@ endif()
 set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/CMakeModules/")
 include(DuckStationUtils)
 
+if(NINTENDO_SWITCH)
+  include(CMakeModules/DuckStationSwitch.cmake)
+  return()
+endif()
+
 # Detect system attributes.
 detect_operating_system()
 detect_compiler()

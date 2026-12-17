@@ -1,0 +1,198 @@
+#include "state_slots.h"
+#include "core/system.h"
+#include "common/error.h"
+#include "common/file_system.h"
+#include "common/log.h"
+#include "common/path.h"
+#include "common/string_util.h"
+#include <algorithm>
+#include <ctime>
+#include <future>
+#include <fmt/format.h>
+#include <map>
+
+LOG_CHANNEL(Host);
+
+namespace WoPlay {
+static constexpr const char* prefixes[] = {"slot", "auto", "cycle"};
+static constexpr int max_slots = 9999;
+
+StateSlots::Row StateSlots::MakeRow(Group g, int n) const
+{
+  Row row;
+  row.key = fmt::format("{}-{}", prefixes[g], n);
+  row.path = Path::Combine(dir, row.key + ".sav");
+  row.preview = Path::ReplaceExtension(row.path, "png");
+  return row;
+}
+
+StateSlots::StateSlots(const char* directory) : dir(directory), index(Path::Combine(dir, "slots.ini"))
+{
+  System::FlushSaveStates();
+  Error error;
+  if (FileSystem::FileExists(index.GetPath().c_str()) && !index.Load(&error))
+  {
+    writable = false;
+    ERROR_LOG("WoPlay state index unavailable: {}", error.GetDescription());
+  }
+  FileSystem::FindResultsArray files;
+  FileSystem::FindFiles(directory, "*.sav", FILESYSTEM_FIND_FILES | FILESYSTEM_FIND_RELATIVE_PATHS, &files);
+  std::map<std::string, std::time_t> times;
+  for (const auto& file : files)
+    times.emplace(file.FileName, file.ModificationTime);
+
+  for (const auto g : {Manual, Auto, Cycle})
+  {
+    int size = std::clamp(index.GetIntValue("capacity", prefixes[g], 10), 10, max_slots);
+    // Recover any expanded slots even if just the original .sav files were copied.
+    const std::string prefix = std::string(prefixes[g]) + "-";
+    for (const auto& [name, stamp] : times)
+    {
+      if (!name.starts_with(prefix) || !name.ends_with(".sav"))
+        continue;
+      const int n = StringUtil::FromChars<int>(std::string_view(name).substr(prefix.size(), name.size()-prefix.size()-4)).value_or(0);
+      if (n > size && n <= max_slots && name == fmt::format("{}{}.sav", prefix, n))
+        size = n;
+    }
+    rows[g].reserve(size);
+    for (int n = 1; n <= size; n++)
+    {
+      auto& row = rows[g].emplace_back(MakeRow(g, n));
+      const char* key = row.key.c_str();
+      row.name = index.GetStringValue("name", key);
+      const auto it = times.find(row.key + ".sav");
+      if (it == times.end())
+        continue;
+      row.occupied = true;
+      const std::time_t when = index.GetUIntValue("time", key, static_cast<u32>(std::max<std::time_t>(0, it->second)));
+      row.order = StringUtil::FromChars<u64>(index.GetStringViewValue("order", key)).value_or(u64(when) * 1000);
+      sequence = std::max(sequence, row.order);
+      std::tm local{};
+      char text[40];
+      if (when && localtime_r(&when, &local) && std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &local))
+        row.date = text;
+    }
+  }
+}
+
+WoStateMenu::Entry StateSlots::entry(Group g, int n) const
+{
+  if (n < 1 || n > capacity(g))
+    return {false, "", "", ""};
+  const auto& row = rows[g][n-1];
+  return {row.occupied, row.name.c_str(), row.date.c_str(), row.occupied ? row.preview.c_str() : ""};
+}
+
+bool StateSlots::Commit()
+{
+  Error error;
+  if (index.Save(&error))
+    return true;
+  ERROR_LOG("WoPlay slot metadata: {}", error.GetDescription());
+  index.SetDirty(false);
+  writable = false;
+  return false;
+}
+
+void StateSlots::expand(Group g)
+{
+  const int n = capacity(g) + 1;
+  if (!writable || n > max_slots)
+    return;
+  index.SetIntValue("capacity", prefixes[g], n);
+  if (Commit())
+    rows[g].push_back(MakeRow(g, n));
+}
+
+void StateSlots::renameSlot(Group g, int n, const char* title)
+{
+  if (!writable || n < 1 || n > capacity(g) || !title || std::strpbrk(title, "\r\n"))
+    return;
+  auto& row = rows[g][n-1];
+  index.SetStringValue("name", row.key.c_str(), title);
+  if (Commit())
+    row.name = title;
+}
+
+void StateSlots::erase(Group g, int n)
+{
+  if (!writable || !entry(g, n).occupied)
+    return;
+  auto& row = rows[g][n-1];
+  if (!FileSystem::DeleteFile(row.path.c_str()))
+    return;
+  FileSystem::DeleteFile(row.preview.c_str());
+  for (const char* section : {"name", "time", "order"})
+    index.DeleteValue(section, row.key.c_str());
+  row = MakeRow(g, n);
+  Commit();
+}
+
+int StateSlots::Pick(Group g, bool writing) const
+{
+  int best = 0;
+  for (int n = 1; n <= capacity(g); n++)
+  {
+    const auto& row = rows[g][n-1];
+    if (!row.occupied)
+    {
+      if (writing)
+        return n;
+      continue;
+    }
+    if (!best || (writing ? row.order < rows[g][best-1].order : row.order > rows[g][best-1].order))
+      best = n;
+  }
+  return best;
+}
+
+bool StateSlots::Save(Group g, int n)
+{
+  if (!writable || n < 1 || n > capacity(g))
+    return false;
+  auto& row = rows[g][n-1];
+  Error error;
+  std::promise<bool> done;
+  auto result = done.get_future();
+  if (!System::SaveState(row.path, &error, false, g == Auto, [&done](bool ok, const Error& err) {
+        if (!ok)
+          ERROR_LOG("Saving WoPlay state: {}", err.GetDescription());
+        done.set_value(ok);
+      }) || !result.get())
+  {
+    ERROR_LOG("Failed to save {}: {}", row.key, error.GetDescription());
+    return false;
+  }
+  // FAT timestamps can be missing or identical for multiple consecutive quick saves.
+  const u32 now = static_cast<u32>(std::max<std::time_t>(0, std::time(nullptr)));
+  sequence = std::max(sequence + 1, u64(now) * 1000);
+  index.SetUIntValue("time", row.key.c_str(), now);
+  index.SetStringValue("order", row.key.c_str(), std::to_string(sequence));
+  const bool indexed = Commit();
+  // Reuse the screenshot already in this exact state, with no second Vulkan readback.
+  const auto state = System::GetExtendedSaveStateInfo(row.path.c_str(), &error);
+  if (!state || !state->screenshot.IsValid() || !state->screenshot.SaveToFile(row.preview.c_str(), 90, &error))
+  {
+    FileSystem::DeleteFile(row.preview.c_str());
+    WARNING_LOG("State preview: {}", error.GetDescription());
+  }
+  INFO_LOG("Saved WoPlay {} frame {}", row.key, System::GetFrameNumber());
+  return indexed;
+}
+
+bool StateSlots::Load(Group g, int n)
+{
+  if (!entry(g, n).occupied)
+    return false;
+  const auto& row = rows[g][n-1];
+  Error error;
+  if (!System::LoadState(row.path.c_str(), &error, true, true).value_or(false))
+  {
+    ERROR_LOG("Load {} failed: {}", row.key, error.GetDescription());
+    return false;
+  }
+  INFO_LOG("Loaded WoPlay {} frame {}", row.key, System::GetFrameNumber());
+  return true;
+}
+} // namespace WoPlay
+

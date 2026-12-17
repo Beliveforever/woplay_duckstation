@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "system.h"
+#ifdef __SWITCH__
+#include "duckstation-switch/woplay.h"
+#endif
 #include "achievements.h"
 #include "bios.h"
 #include "bus.h"
@@ -4405,6 +4408,13 @@ PresentSkipMode System::GetEffectivePresentSkipMode()
   if (!s_state.throttler_enabled)
     return PresentSkipMode::Always;
 
+#ifdef __SWITCH__
+  // Mesa can block on a free display buffer even with non-blocking vsync.
+  // Limit presentation to the screen refresh rate while the VM runs faster.
+  if (WoPlay::Active() && s_state.target_speed > 1.0f)
+    return PresentSkipMode::Always;
+#endif
+
   // Must present skip if the refresh rate is below the system frame rate.
   const float host_refresh_rate = VideoThread::GetRenderWindowInfo().surface_refresh_rate;
   if (host_refresh_rate < s_state.video_frame_rate)
@@ -4444,6 +4454,11 @@ void System::SetFastForwardEnabled(bool enabled)
   if (!IsValid())
     return;
 
+#ifdef __SWITCH__
+  if (WoPlay::Active() && enabled != s_state.fast_forward_enabled)
+    INFO_LOG("WoPlay fast forward {} rate {} volume {}", enabled, g_settings.fast_forward_speed,
+             g_settings.audio_fast_forward_volume);
+#endif
   s_state.fast_forward_enabled = enabled;
   UpdateSpeedLimiterState();
 }
@@ -5924,6 +5939,10 @@ void System::UpdateMemorySaveStateSettings(bool recycle_textures)
   if (g_settings.rewind_enable)
   {
     num_rewind_slots = GetRewindSlotCountForBufferSize(g_settings.rewind_buffer_size_mb, GetRewindSlotSize());
+#ifdef __SWITCH__
+    if (WoPlay::Active())
+      num_rewind_slots = std::min(num_rewind_slots, WoPlay::RewindLimit());
+#endif
     if (num_rewind_slots == 0)
     {
       Host::AddIconOSDMessage(OSDMessageType::Error, "RewindError", ICON_EMOJI_NO_ENTRY_SIGN,

@@ -24,6 +24,8 @@
 #define TARGET_OS_STR "Linux"
 #elifdef __APPLE__
 #define TARGET_OS_STR "macOS"
+#elifdef __SWITCH__
+#define TARGET_OS_STR "Nintendo Switch"
 #else
 #error Unknown OS.
 #endif

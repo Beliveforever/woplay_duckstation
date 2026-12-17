@@ -319,6 +319,7 @@ std::optional<DynamicHeapArray<u8>> AnimatedImage::SaveToBuffer(std::string_view
   return ret;
 }
 
+#ifdef PNG_APNG_SUPPORTED
 static void PNGSetErrorFunction(png_structp png_ptr, Error* error)
 {
   g_dyn_libpng.png_set_error_fn(
@@ -643,3 +644,15 @@ bool PNGBufferSaver(const AnimatedImage& image, DynamicHeapArray<u8>* data, u8 q
   iodata.buffer->resize(iodata.buffer_pos);
   return true;
 }
+
+#else
+static bool NoAPNG(Error* error)
+{
+  Error::SetStringView(error, "This libpng build does not support APNG.");
+  return false;
+}
+static bool PNGFileLoader(AnimatedImage*, std::string_view, std::FILE*, Error* e) { return NoAPNG(e); }
+static bool PNGBufferLoader(AnimatedImage*, std::span<const u8>, Error* e) { return NoAPNG(e); }
+static bool PNGFileSaver(const AnimatedImage&, std::string_view, std::FILE*, u8, Error* e) { return NoAPNG(e); }
+static bool PNGBufferSaver(const AnimatedImage&, DynamicHeapArray<u8>*, u8, Error* e) { return NoAPNG(e); }
+#endif

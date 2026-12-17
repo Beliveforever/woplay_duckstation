@@ -1,0 +1,684 @@
+{
+  "core_id": "duckstation",
+  "display_name": "DuckStation",
+  "tabs": [
+    {
+      "name": "画面",
+      "sections": [
+        {
+          "title": "显示",
+          "options": [
+            {
+              "key": "Display/AspectRatio",
+              "label": "画面比例",
+              "type": "enum",
+              "default": "Auto (Game Native)",
+              "choices": [
+                {
+                  "value": "Auto (Game Native)",
+                  "label": "游戏原生"
+                },
+                {
+                  "value": "4:3",
+                  "label": "4:3"
+                },
+                {
+                  "value": "16:9",
+                  "label": "16:9"
+                },
+                {
+                  "value": "Stretch To Fill",
+                  "label": "铺满屏幕"
+                }
+              ]
+            },
+            {
+              "key": "Display/Scaling",
+              "label": "缩放滤镜",
+              "type": "enum",
+              "default": "BilinearSmooth",
+              "choices": [
+                {
+                  "value": "BilinearSmooth",
+                  "label": "平滑双线性"
+                },
+                {
+                  "value": "Nearest",
+                  "label": "最近邻"
+                },
+                {
+                  "value": "NearestInteger",
+                  "label": "整数缩放"
+                },
+                {
+                  "value": "BilinearSharp",
+                  "label": "锐利双线性"
+                },
+                {
+                  "value": "Lanczos",
+                  "label": "Lanczos"
+                }
+              ]
+            },
+            {
+              "key": "Display/ShowFPS",
+              "label": "显示帧率",
+              "type": "bool",
+              "default": false
+            }
+          ]
+        },
+        {
+          "title": "Vulkan 渲染",
+          "options": [
+            {
+              "key": "GPU/ResolutionScale",
+              "label": "内部分辨率",
+              "type": "enum",
+              "default": "1",
+              "choices": [
+                {
+                  "value": "1",
+                  "label": "原生"
+                },
+                {
+                  "value": "2",
+                  "label": "2 倍"
+                },
+                {
+                  "value": "3",
+                  "label": "3 倍"
+                },
+                {
+                  "value": "4",
+                  "label": "4 倍"
+                }
+              ]
+            },
+            {
+              "key": "GPU/PGXPEnable",
+              "label": "PGXP 几何校正",
+              "type": "bool",
+              "default": false
+            },
+            {
+              "key": "GPU/WidescreenHack",
+              "label": "宽屏修正",
+              "type": "bool",
+              "default": false
+            }
+          ]
+        }
+      ],
+      "pausePage": "display"
+    },
+    {
+      "name": "遮罩",
+      "pausePage": "display",
+      "displayTab": "遮罩",
+      "sections": [
+        {
+          "title": "",
+          "options": [
+            {
+              "key": "overlayEnabled",
+              "label": "启用遮罩",
+              "type": "bool",
+              "default": false,
+              "overlay_control": true
+            },
+            {
+              "key": "overlayPath",
+              "label": "遮罩 PNG 路径",
+              "type": "string",
+              "default": "",
+              "overlay_control": true
+            },
+            {
+              "key": "overlayLayer",
+              "label": "遮罩层级",
+              "type": "enum",
+              "default": "above",
+              "choices": [
+                {
+                  "value": "above",
+                  "label": "游戏画面上层"
+                },
+                {
+                  "value": "below",
+                  "label": "游戏画面下层"
+                }
+              ],
+              "overlay_control": true
+            }
+          ]
+        }
+      ],
+      "hostPlatforms": [
+        "switch"
+      ]
+    },
+    {
+      "name": "着色器",
+      "pausePage": "display",
+      "displayTab": "着色器",
+      "sections": [
+        {
+          "title": "内置滤镜",
+          "options": [
+            {
+              "key": "GPU/TextureFilter",
+              "label": "纹理过滤",
+              "type": "enum",
+              "default": "Nearest",
+              "choices": [
+                {
+                  "value": "Nearest",
+                  "label": "最近邻"
+                },
+                {
+                  "value": "Bilinear",
+                  "label": "双线性"
+                },
+                {
+                  "value": "BilinearBinAlpha",
+                  "label": "双线性（保留边缘）"
+                },
+                {
+                  "value": "JINC2",
+                  "label": "JINC2"
+                },
+                {
+                  "value": "JINC2BinAlpha",
+                  "label": "JINC2（保留边缘）"
+                },
+                {
+                  "value": "MonotonicCubic",
+                  "label": "单调双三次"
+                },
+                {
+                  "value": "AdaptiveDiagonal",
+                  "label": "自适应对角线"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Slang",
+          "options": [
+            {
+              "key": "shaderEnabled",
+              "label": "启用 Slang 着色器",
+              "type": "bool",
+              "default": false,
+              "editor_only": true
+            },
+            {
+              "key": "shaderPreset",
+              "label": "Slang 预设路径",
+              "type": "string",
+              "default": "",
+              "editor_only": true
+            },
+            {
+              "key": "shaderParameters",
+              "label": "Slang 参数",
+              "type": "string",
+              "default": "{}",
+              "editor_only": true
+            }
+          ]
+        }
+      ],
+      "hostPlatforms": [
+        "switch"
+      ]
+    },
+    {
+      "name": "按键",
+      "sections": [
+        {
+          "title": "手柄按键",
+          "options": [
+            {
+              "key": "Pad1/Cross",
+              "label": "×",
+              "type": "binding",
+              "default": "B"
+            },
+            {
+              "key": "Pad1/Circle",
+              "label": "○",
+              "type": "binding",
+              "default": "A"
+            },
+            {
+              "key": "Pad1/Square",
+              "label": "□",
+              "type": "binding",
+              "default": "Y"
+            },
+            {
+              "key": "Pad1/Triangle",
+              "label": "△",
+              "type": "binding",
+              "default": "X"
+            },
+            {
+              "key": "Pad1/Up",
+              "label": "上",
+              "type": "binding",
+              "default": "Up"
+            },
+            {
+              "key": "Pad1/Down",
+              "label": "下",
+              "type": "binding",
+              "default": "Down"
+            },
+            {
+              "key": "Pad1/Left",
+              "label": "左",
+              "type": "binding",
+              "default": "Left"
+            },
+            {
+              "key": "Pad1/Right",
+              "label": "右",
+              "type": "binding",
+              "default": "Right"
+            },
+            {
+              "key": "Pad1/Start",
+              "label": "START",
+              "type": "binding",
+              "default": "Plus"
+            },
+            {
+              "key": "Pad1/Select",
+              "label": "SELECT",
+              "type": "binding",
+              "default": "Minus"
+            },
+            {
+              "key": "Pad1/L1",
+              "label": "L1",
+              "type": "binding",
+              "default": "L"
+            },
+            {
+              "key": "Pad1/L2",
+              "label": "L2",
+              "type": "binding",
+              "default": "ZL"
+            },
+            {
+              "key": "Pad1/L3",
+              "label": "L3",
+              "type": "binding",
+              "default": "StickL"
+            },
+            {
+              "key": "Pad1/R1",
+              "label": "R1",
+              "type": "binding",
+              "default": "R"
+            },
+            {
+              "key": "Pad1/R2",
+              "label": "R2",
+              "type": "binding",
+              "default": "ZR"
+            },
+            {
+              "key": "Pad1/R3",
+              "label": "R3",
+              "type": "binding",
+              "default": "StickR"
+            },
+            {
+              "key": "Pad1/Analog",
+              "label": "模拟模式",
+              "type": "binding",
+              "default": "None"
+            }
+          ]
+        },
+        {
+          "title": "摇杆",
+          "options": [
+            {
+              "key": "Pad1/LUp",
+              "label": "左摇杆上",
+              "type": "binding",
+              "default": "LStickUp"
+            },
+            {
+              "key": "Pad1/LDown",
+              "label": "左摇杆下",
+              "type": "binding",
+              "default": "LStickDown"
+            },
+            {
+              "key": "Pad1/LLeft",
+              "label": "左摇杆左",
+              "type": "binding",
+              "default": "LStickLeft"
+            },
+            {
+              "key": "Pad1/LRight",
+              "label": "左摇杆右",
+              "type": "binding",
+              "default": "LStickRight"
+            },
+            {
+              "key": "Pad1/RUp",
+              "label": "右摇杆上",
+              "type": "binding",
+              "default": "RStickUp"
+            },
+            {
+              "key": "Pad1/RDown",
+              "label": "右摇杆下",
+              "type": "binding",
+              "default": "RStickDown"
+            },
+            {
+              "key": "Pad1/RLeft",
+              "label": "右摇杆左",
+              "type": "binding",
+              "default": "RStickLeft"
+            },
+            {
+              "key": "Pad1/RRight",
+              "label": "右摇杆右",
+              "type": "binding",
+              "default": "RStickRight"
+            }
+          ]
+        },
+        {
+          "title": "快捷键",
+          "options": [
+            {
+              "key": "Hotkeys/OpenPauseMenu",
+              "label": "暂停菜单",
+              "type": "binding",
+              "default": "StickL+StickR"
+            },
+            {
+              "key": "Hotkeys/FastForward",
+              "label": "快进",
+              "type": "binding",
+              "default": "None"
+            },
+            {
+              "key": "Hotkeys/Rewind",
+              "label": "倒带",
+              "type": "binding",
+              "default": "None"
+            },
+            {
+              "key": "Hotkeys/SaveSelectedSaveState",
+              "label": "快速存档",
+              "type": "binding",
+              "default": "None"
+            },
+            {
+              "key": "Hotkeys/LoadSelectedSaveState",
+              "label": "快速读档",
+              "type": "binding",
+              "default": "None"
+            },
+            {
+              "key": "Hotkeys/ToggleFastForward",
+              "label": "切换快进",
+              "type": "binding",
+              "default": "None"
+            },
+            {
+              "key": "Hotkeys/ToggleMute",
+              "label": "切换静音",
+              "type": "binding",
+              "default": "None"
+            }
+          ]
+        }
+      ],
+      "pausePage": "controls"
+    },
+    {
+      "name": "通用",
+      "sections": [
+        {
+          "title": "通用",
+          "options": [
+            {
+              "key": "save_on_exit",
+              "label": "退出时自动存档",
+              "type": "bool",
+              "default": true
+            },
+            {
+              "key": "undo_load_state",
+              "label": "取消读档功能",
+              "type": "bool",
+              "default": true,
+              "description": "读档成功后 3 秒内双击 ZL，可恢复读档前的进度。"
+            },
+            {
+              "key": "rewind_interval_seconds",
+              "label": "倒带记录间隔（秒）",
+              "type": "int",
+              "min": 1,
+              "max": 10,
+              "step": 1,
+              "default": 2,
+              "description": "绑定倒带快捷键后开始记录。间隔越短，记录越频繁。"
+            },
+            {
+              "key": "rewind_max_frames",
+              "label": "倒带记录数量（帧）",
+              "type": "int",
+              "min": 5,
+              "max": 20,
+              "step": 1,
+              "default": 10,
+              "description": "使用内存缓存，上限 192 MiB。实际记录数量受游戏和画面设置影响。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "速度",
+      "sections": [
+        {
+          "title": "倍速",
+          "options": [
+            {
+              "key": "fast_forward_mode",
+              "label": "倍速模式",
+              "type": "enum",
+              "default": "hold",
+              "choices": [
+                {
+                  "value": "hold",
+                  "label": "按住"
+                },
+                {
+                  "value": "toggle",
+                  "label": "切换"
+                }
+              ]
+            },
+            {
+              "key": "fast_forward_speed",
+              "label": "倍速速率",
+              "type": "enum",
+              "default": "200",
+              "choices": [
+                {
+                  "value": "150",
+                  "label": "1.5×"
+                },
+                {
+                  "value": "200",
+                  "label": "2×"
+                },
+                {
+                  "value": "300",
+                  "label": "3×"
+                },
+                {
+                  "value": "400",
+                  "label": "4×"
+                },
+                {
+                  "value": "unlimited",
+                  "label": "无限制"
+                }
+              ]
+            },
+            {
+              "key": "fast_forward_volume",
+              "label": "倍速音量（%）",
+              "type": "int",
+              "default": 100,
+              "min": 0,
+              "max": 100,
+              "step": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "模拟设置",
+      "sections": [
+        {
+          "title": "运行",
+          "options": [
+            {
+              "key": "CPU/ExecutionMode",
+              "label": "CPU 执行模式",
+              "type": "enum",
+              "default": "Recompiler",
+              "choices": [
+                {
+                  "value": "Recompiler",
+                  "label": "ARM64 动态重编译"
+                },
+                {
+                  "value": "CachedInterpreter",
+                  "label": "缓存解释器"
+                },
+                {
+                  "value": "Interpreter",
+                  "label": "解释器"
+                }
+              ]
+            },
+            {
+              "key": "BIOS/PatchFastBoot",
+              "label": "快速启动",
+              "type": "bool",
+              "default": false
+            },
+            {
+              "key": "Main/EmulationSpeed",
+              "label": "模拟速度",
+              "type": "enum",
+              "default": "1.0",
+              "choices": [
+                {
+                  "value": "1.0",
+                  "label": "100%"
+                },
+                {
+                  "value": "0.5",
+                  "label": "50%"
+                },
+                {
+                  "value": "1.5",
+                  "label": "150%"
+                },
+                {
+                  "value": "2.0",
+                  "label": "200%"
+                }
+              ]
+            },
+            {
+              "key": "Pad1/Type",
+              "label": "手柄类型",
+              "type": "enum",
+              "default": "AnalogController",
+              "choices": [
+                {
+                  "value": "AnalogController",
+                  "label": "DualShock"
+                },
+                {
+                  "value": "DigitalController",
+                  "label": "数字手柄"
+                }
+              ]
+            },
+            {
+              "key": "GPU/UseSoftwareRendererForReadbacks",
+              "label": "软件显存回读",
+              "type": "bool",
+              "default": true,
+              "description": "同步保存原始显存，避免部分环境下读档时画面缺失。游戏仍使用 Vulkan 绘制。"
+            }
+          ]
+        },
+        {
+          "title": "音频",
+          "options": [
+            {
+              "key": "Audio/OutputVolume",
+              "label": "音量",
+              "type": "enum",
+              "default": "100",
+              "choices": [
+                {
+                  "value": "100",
+                  "label": "100%"
+                },
+                {
+                  "value": "80",
+                  "label": "80%"
+                },
+                {
+                  "value": "60",
+                  "label": "60%"
+                },
+                {
+                  "value": "40",
+                  "label": "40%"
+                },
+                {
+                  "value": "20",
+                  "label": "20%"
+                },
+                {
+                  "value": "0",
+                  "label": "静音"
+                }
+              ]
+            },
+            {
+              "key": "Audio/OutputMuted",
+              "label": "静音",
+              "type": "bool",
+              "default": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

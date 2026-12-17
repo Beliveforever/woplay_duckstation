@@ -141,6 +141,9 @@ struct Locals
   std::unique_ptr<GPUPipeline> present_copy_blend_pipeline;
 
   GSVector4i border_overlay_display_rect = GSVector4i::cxpr(0);
+#ifdef __SWITCH__
+  bool woplay_overlay = false;
+#endif
 
   // Low-traffic variables down here.
   std::string border_overlay_image_path;
@@ -687,6 +690,15 @@ GPUPresentResult VideoPresenter::RenderDisplay(GPUTexture* target, const GSVecto
       // Apply overlay area offset.
       display_rect = display_rect_without_overlay.add32(overlay_display_rect.xyxy());
       draw_rect = draw_rect_without_overlay.add32(overlay_display_rect.xyxy());
+#ifdef __SWITCH__
+      if (s_locals.woplay_overlay && !display_rect.rempty())
+      {
+        // Leave the side panels intact when composing the game over the artwork.
+        overlay_display_rect = display_rect;
+        draw_rect_without_overlay = draw_rect.sub32(display_rect.xyxy());
+        display_rect_without_overlay = GSVector4i::loadh(display_rect.rsize());
+      }
+#endif
     }
     else
     {
@@ -2074,6 +2086,20 @@ bool VideoPresenter::LoadOverlaySettings()
   GSVector4i display_rect = s_locals.border_overlay_display_rect;
   bool alpha_blend = s_locals.border_overlay_alpha_blend;
   bool destination_alpha_blend = s_locals.border_overlay_destination_alpha_blend;
+#ifdef __SWITCH__
+  s_locals.woplay_overlay = (preset_name == "WoPlay");
+  if (s_locals.woplay_overlay)
+  {
+    // WoPlay overlays span the canvas. The game keeps its own aspect ratio.
+    image_path = Core::GetStringSettingValue(Settings::BORDER_OVERLAY_SECTION_NAME, "ImagePath");
+    display_rect = s_locals.border_overlay_texture ?
+      GSVector4i::loadh(s_locals.border_overlay_texture->GetSizeVec()) : GSVector4i(0, 0, 1, 1);
+    alpha_blend = false;
+    destination_alpha_blend =
+      Core::GetBoolSettingValue(Settings::BORDER_OVERLAY_SECTION_NAME, "DestinationAlphaBlend", true);
+  }
+  else
+#endif
   if (preset_name == "Custom")
   {
     image_path = Core::GetStringSettingValue(Settings::BORDER_OVERLAY_SECTION_NAME, "ImagePath");
@@ -2155,6 +2181,10 @@ bool VideoPresenter::LoadOverlayTexture()
     return false;
   }
 
+#ifdef __SWITCH__
+  if (s_locals.woplay_overlay)
+    s_locals.border_overlay_display_rect = GSVector4i::loadh(s_locals.border_overlay_texture->GetSizeVec());
+#endif
   INFO_LOG("Loaded overlay image {}: {}x{}", Path::GetFileName(s_locals.border_overlay_image_path),
            s_locals.border_overlay_texture->GetWidth(), s_locals.border_overlay_texture->GetHeight());
   return true;

@@ -1,0 +1,552 @@
+#include "woplay.h"
+#include "effects.h"
+#include "util/postprocessing.h"
+#include "core/cheats.h"
+#include "core/core.h"
+#include "core/settings.h"
+#include "core/system.h"
+#include "core/video_presenter.h"
+#include "core/video_thread.h"
+#include "util/ini_settings_interface.h"
+#include "util/vulkan_device.h"
+#include "util/vulkan_swap_chain.h"
+#include "util/vulkan_loader.h"
+#include "util/image.h"
+#include "common/error.h"
+#include "common/file_system.h"
+#include "common/log.h"
+#include "common/path.h"
+#include "common/string_util.h"
+#include "native_game.h"
+#include "vulkan_pause.h"
+#include <algorithm>
+#include "state_slots.h"
+#include "util/imgui_manager.h"
+#include <chrono>
+#include <map>
+
+LOG_CHANNEL(Host);
+extern "C" bool SwitchRunning();
+extern "C" void woplay_flush_core_logs();
+
+namespace WoPlay {
+static bool active;
+static bool requested;
+static Action pending;
+static unsigned rewind_limit;
+static constexpr unsigned rewind_mb = 192;
+unsigned RewindLimit() { return rewind_limit; }
+
+using Clock = std::chrono::steady_clock;
+static Clock::time_point undo_deadline{}, first_press{};
+static bool held;
+extern "C" int SwitchUndoTriggers();
+
+void PollUndo()
+{
+  if (undo_deadline == Clock::time_point{})
+    return;
+  const auto now = Clock::now();
+  if (now >= undo_deadline)
+  {
+    undo_deadline = {};
+    return;
+  }
+  const int keys = SwitchUndoTriggers();
+  if (keys & 2)
+    first_press = {};
+  else if (keys == 1 && !held)
+  {
+    if (first_press != Clock::time_point{} && now - first_press <= std::chrono::milliseconds(420))
+      RequestPause(Action::Undo);
+    first_press = now;
+  }
+  held = (keys & 1) != 0;
+}
+
+bool Active() { return active; }
+void SetActive(bool enabled) { active = enabled; }
+void RequestPause(Action action)
+{
+  if (requested || !System::IsRunning() || !System::CanPauseSystem(true))
+    return;
+  if (action == Action::Rewind && !System::GetAvailableRewindSlots())
+  {
+    Host::AddOSDMessage(OSDMessageType::Quick, "No rewind points yet");
+    return;
+  }
+  pending = action;
+  INFO_LOG("WoPlay pause requested ({})", static_cast<int>(action));
+  woplay_flush_core_logs();
+  System::PauseSystem(true);
+  requested = System::IsPaused();
+}
+
+bool PauseRequested() { return std::exchange(requested, false); }
+
+static std::vector<std::string> Bindings(std::string_view value)
+{
+  static const std::map<std::string_view, std::string_view> keys = {
+    {"A","B"},{"B","A"},{"X","Y"},{"Y","X"},{"L","LeftShoulder"},{"R","RightShoulder"},
+    {"ZL","+LeftTrigger"},{"ZR","+RightTrigger"},{"Plus","Start"},{"Minus","Back"},
+    {"StickL","LeftStick"},{"StickR","RightStick"},{"Up","DPadUp"},{"Down","DPadDown"},
+    {"Left","DPadLeft"},{"Right","DPadRight"},{"LStickLeft","-LeftX"},{"LStickRight","+LeftX"},
+    {"LStickUp","-LeftY"},{"LStickDown","+LeftY"},{"RStickLeft","-RightX"},{"RStickRight","+RightX"},
+    {"RStickUp","-RightY"},{"RStickDown","+RightY"}
+  };
+  std::vector<std::string> out;
+  for (const auto group : StringUtil::SplitString(value, '|'))
+  {
+    std::string chord;
+    for (const auto part : StringUtil::SplitString(group, '+'))
+    {
+      auto it = keys.find(part);
+      if (it == keys.end())
+      {
+        chord.clear();
+        break;
+      }
+      if (!chord.empty())
+        chord += " & ";
+      chord += "SDL-0/";
+      chord += it->second;
+    }
+    if (!chord.empty())
+      out.push_back(std::move(chord));
+  }
+  return out;
+}
+
+void Configure(SettingsInterface& si)
+{
+  si.SetStringValue("GPU", "Renderer", "Vulkan");
+  si.SetStringValue("BIOS", "SearchDirectory", wo_system_dir());
+  si.SetStringValue("MemoryCards", "Directory", wo_save_dir());
+  si.SetStringValue("Folders", "SaveStates", wo_state_dir());
+  si.SetStringValue("Folders", "GameSettings", wo_state_dir());
+  si.SetStringValue("Folders", "Cheats", wo_cheat_dir());
+  si.SetStringValue("Audio", "Backend", "SDL");
+  si.SetBoolValue("Main", "SaveStateOnExit", false);
+  si.SetBoolValue("Main", "StartPaused", false);
+  si.SetBoolValue("Main", "ApplyGameSettings", true);
+  si.SetStringValue("MemoryCards", "Card1Type", "Shared");
+  si.SetStringValue("MemoryCards", "Card1Path", "card1.mcd");
+  for (u32 i = 0; const char* key = wo_option_key(i++);)
+  {
+    const std::string_view path = key;
+    const auto slash = path.find('/');
+    if (slash == path.npos)
+      continue;
+    const std::string section(path.substr(0, slash));
+    const char* name = key + slash + 1;
+    const char* value = wo_option(key, "");
+    if (section == "Pad1" || section == "Hotkeys")
+    {
+      if (path == "Pad1/Type")
+        si.SetStringValue("Pad1", "Type", value);
+      else
+      {
+        auto bindings = Bindings(value);
+        if (path == "Hotkeys/OpenPauseMenu" && bindings.empty())
+          bindings = Bindings("StickL+StickR");
+        si.SetStringList(section.c_str(), name, bindings);
+      }
+    }
+    else if (section == "Display" || section == "CPU" || section == "GPU" || section == "Audio" ||
+             section == "BIOS" || section == "Main" || section == "CDROM")
+      si.SetStringValue(section.c_str(), name, value);
+  }
+  if (std::string_view(wo_option("fast_forward_mode", "hold")) == "toggle")
+  {
+    auto keys = si.GetStringList("Hotkeys", "ToggleFastForward");
+    for (auto& chord : si.GetStringList("Hotkeys", "FastForward"))
+      if (std::find(keys.begin(), keys.end(), chord) == keys.end())
+        keys.push_back(std::move(chord));
+    si.SetStringList("Hotkeys", "FastForward", {});
+    si.SetStringList("Hotkeys", "ToggleFastForward", keys);
+  }
+  const std::string_view rate = wo_option("fast_forward_speed", "200");
+  const float speed = rate == "unlimited" ? 0.0f : rate == "150" ? 1.5f :
+                      rate == "300" ? 3.0f : rate == "400" ? 4.0f : 2.0f;
+  si.SetFloatValue("Main", "FastForwardSpeed", speed);
+  si.SetIntValue("Audio", "FastForwardVolume", std::clamp(std::atoi(wo_option("fast_forward_volume", "100")), 0, 100));
+  rewind_limit = std::clamp(std::atoi(wo_option("rewind_max_frames", "10")), 5, 20);
+  si.SetBoolValue("Main", "RewindEnable", !si.GetStringList("Hotkeys", "Rewind").empty());
+  si.SetFloatValue("Main", "RewindFrequency", std::clamp(std::atoi(wo_option("rewind_interval_seconds", "2")), 1, 10));
+  si.SetUIntValue("Main", "RewindBufferSizeMB", rewind_mb);
+
+  const char* overlay = Settings::BORDER_OVERLAY_SECTION_NAME;
+  const char* path = wo_option("overlayPath", "");
+  const bool enabled = std::strcmp(wo_option("overlayEnabled", "false"), "true") == 0 && *path;
+  si.SetStringValue(overlay, "PresetName", enabled ? "WoPlay" : "");
+  si.SetStringValue(overlay, "ImagePath", enabled ? path : "");
+  si.SetBoolValue(overlay, "DestinationAlphaBlend", std::strcmp(wo_option("overlayLayer", "above"), "above") == 0);
+
+  const char* chain = PostProcessing::Config::DISPLAY_CHAIN_SECTION_NAME;
+  const auto layers = ReadSlangLayers(wo_option("shaderPreset", ""), wo_option("shaderParameters", "{}"));
+  const bool use_slang = !layers.empty() && std::strcmp(wo_option("shaderEnabled", "false"), "true") == 0;
+  const u32 previous = si.GetUIntValue(chain, "StageCount", 0);
+  si.SetBoolValue(chain, "Enabled", use_slang);
+  si.SetUIntValue(chain, "StageCount", use_slang ? static_cast<u32>(layers.size()) : 0);
+  for (size_t i = 0; i < std::max<size_t>(previous, layers.size()); ++i)
+  {
+    const auto section = fmt::format("{}/Stage{}", chain, i + 1);
+    si.ClearSection(section.c_str());
+    if (!use_slang || i >= layers.size())
+      continue;
+    si.SetStringValue(section.c_str(), "ShaderName", layers[i].path.c_str());
+    for (const auto& [key, value] : layers[i].parameters)
+      si.SetFloatValue(section.c_str(), key.c_str(), value);
+    INFO_LOG("WoPlay Slang layer {}: {} ({} overrides)", i + 1, layers[i].path, layers[i].parameters.size());
+  }
+  INFO_LOG("WoPlay game '{}' ROM '{}' saves '{}' states '{}'", wo_title(), wo_rom(), wo_save_dir(), wo_state_dir());
+}
+
+namespace {
+bool Transfer(StateSlots& slots, WoStateMenu::Group group, int n, bool save)
+{
+  const bool ok = save ? slots.Save(group, n) : slots.Load(group, n);
+  const char* label = group == WoStateMenu::Manual ? "Manual" : group == WoStateMenu::Auto ? "Auto" : "Cycle";
+  if (!ok)
+  {
+    Host::AddOSDMessage(OSDMessageType::Error, !n ? "No quick save yet" : save ? "Save failed" : "Load failed");
+    return false;
+  }
+  std::string message = fmt::format("{} {} {}", save ? "Saved" : "Loaded", label, n);
+  if (!save && System::CanUndoLoadState() && std::string_view(wo_option("undo_load_state", "true")) == "true")
+  {
+    first_press = {};
+    held = (SwitchUndoTriggers() & 1) != 0;
+    undo_deadline = Clock::now() + std::chrono::seconds(3);
+    message += "  |  ZL x2: Undo (3s)";
+  }
+  if (group != WoStateMenu::Auto || !save)
+    Host::AddKeyedOSDMessage(OSDMessageType::Quick, "WoPlaySlot", std::move(message));
+  return true;
+}
+
+struct Menu
+{
+  WoPauseFrame frame{};
+  StateSlots slots{wo_state_dir()};
+  std::vector<WoStateMenu::Point> points;
+  std::string binding;
+  bool presented = false;
+  Cheats::CodeInfoList codes;
+  std::vector<WoMenuItem> cheats;
+  std::vector<std::string> enabled;
+
+  void ReadCheats()
+  {
+    const std::string& serial = System::GetGameSerial();
+    if (serial.empty())
+      return;
+    codes = Cheats::GetCodeInfoList(serial, System::GetGameHash(), true, true, true);
+    auto ini = System::GetGameSettingsInterface(System::GetGameDatabaseEntry(), serial, true);
+    enabled = ini->GetStringList("Cheats", "Enable");
+    cheats.clear();
+    for (size_t i = 0; i < codes.size(); i++)
+    {
+      const auto& code = codes[i];
+      if (!code.hidden)
+        cheats.push_back({code.name.c_str(), std::find(enabled.begin(), enabled.end(), code.name) != enabled.end(),
+                          static_cast<int>(i), !code.from_database, 0, 0});
+    }
+    frame.cheats = cheats.data();
+    frame.cheatCount = static_cast<unsigned>(cheats.size());
+  }
+
+  static int AddCheat(void* ptr, const char* name, const char* body)
+  {
+    auto* menu = static_cast<Menu*>(ptr);
+    if (!name || !*name || !body || !*body || std::strpbrk(name, "[]\r\n") ||
+        Cheats::FindCodeInInfoList(menu->codes, name))
+      return 0;
+    Cheats::CodeInfo code;
+    code.name = name;
+    code.body = body;
+    Error error;
+    const auto file = Cheats::GetChtFilename(System::GetGameSerial(), System::GetGameHash(), true);
+    if (!Cheats::ValidateCodeBody(code, &error) || !Cheats::UpdateCodeInFile(file.c_str(), name, &code, &error))
+    {
+      ERROR_LOG("GameShark: {}", error.GetDescription());
+      return 0;
+    }
+    menu->ReadCheats();
+    return 1;
+  }
+
+  static int Import(void* ptr, const char* path)
+  {
+    const auto bytes = FileSystem::GetPathFileSize(path);
+    if (bytes <= 0 || bytes > 2 * 1024 * 1024)
+      return 0;
+    auto* menu = static_cast<Menu*>(ptr);
+    Error error;
+    const auto text = FileSystem::ReadFileToString(path, &error);
+    Cheats::CodeInfoList imported;
+    if (!text || !Cheats::ImportCodesFromString(&imported, *text, Cheats::FileFormat::Unknown, true, &error))
+    {
+      ERROR_LOG("Importing GameShark codes: {}", error.GetDescription());
+      return 0;
+    }
+    for (const auto& code : imported)
+    {
+      if (!Cheats::ValidateCodeBody(code, &error) || Cheats::FindCodeInInfoList(menu->codes, code.name))
+        return 0;
+    }
+    const auto file = Cheats::GetChtFilename(System::GetGameSerial(), System::GetGameHash(), true);
+    if (imported.empty() || !Cheats::SaveCodesToFile(file.c_str(), imported, &error))
+      return 0;
+    menu->ReadCheats();
+    return 1;
+  }
+
+  void Toggle(int index)
+  {
+    if (index < 0 || static_cast<size_t>(index) >= codes.size())
+      return;
+    const auto& code = codes[index];
+    auto ini = System::GetGameSettingsInterface(System::GetGameDatabaseEntry(), System::GetGameSerial(), true);
+    const bool enable = !ini->RemoveFromStringList("Cheats", "Enable", code.name.c_str());
+    if (enable)
+      ini->AddToStringList("Cheats", "Enable", code.name.c_str());
+    ini->SetBoolValue("Cheats", "EnableCheats", true);
+    Error error;
+    if (!ini->Save(&error))
+    {
+      ERROR_LOG("Cheat setting: {}", error.GetDescription());
+      return;
+    }
+    System::ReloadSettingsForPath(ini->GetPath());
+    Cheats::ReloadCheats(true, true, false, false, true, true);
+    if (enable && code.activation == Cheats::CodeActivation::Manual)
+      Cheats::ApplyManualCode(code.name);
+    INFO_LOG("WoPlay cheat '{}' active codes {}", code.name, Cheats::GetActiveCheatCount());
+    ReadCheats();
+  }
+
+  void Prepare()
+  {
+    frame.stateMenu = &slots;
+    slots.slotBytes = static_cast<unsigned>(System::GetRewindSlotSize());
+    slots.budgetBytes = rewind_mb * 1024 * 1024;
+    slots.direct = pending == Action::Rewind;
+    binding = wo_option("Hotkeys/Rewind", "None");
+    slots.binding = binding.c_str();
+    const u32 count = System::GetAvailableRewindSlots();
+    if (count)
+    {
+      VideoThread::RunOnThreadAndSync([] { System::FlushRewindScreenshots(); });
+      const double fps = std::max(1.0f, System::GetVideoFrameRate());
+      const u32 current = System::GetFrameNumber();
+      points.reserve(count);
+      for (u32 i = 0; i < count; i++)
+      {
+        const auto& md = System::GetRewindSlotMetadata(i);
+        const double age = static_cast<u32>(current - md.frame_number) / fps;
+        points.push_back({age, md.screenshot_width, md.screenshot_height,
+                          reinterpret_cast<const uint8_t*>(md.screenshot_data.data())});
+      }
+      slots.points = points.data();
+      slots.count = count;
+      INFO_LOG("WoPlay rewind {}/{} points at frame {}", count, System::GetRewindSlotCount(), current);
+    }
+    frame.hasCheats = !System::GetGameSerial().empty();
+    frame.cheatContext = this;
+    frame.addLocalCode = AddCheat;
+    frame.importCheats = Import;
+    ReadCheats();
+  }
+
+  bool Present(void (*draw)(VkCommandBuffer, void*), void* data)
+  {
+    DebugAssert(VideoThread::IsOnThread());
+    auto& gpu = VulkanDevice::GetInstance();
+    auto* swap = gpu.GetMainSwapChain();
+    if (!swap)
+      return false;
+
+    const auto begin = gpu.BeginPresent(swap, 0xff000000);
+    if (begin != GPUPresentResult::OK)
+    {
+      WARNING_LOG("WoPlay menu acquire failed ({})", static_cast<int>(begin));
+      return false;
+    }
+    const u64 fence = gpu.GetCurrentFenceCounter();
+    draw(gpu.GetCurrentCommandBuffer(), data);
+    if (gpu.EndPresent(swap, false, 0) != GPUPresentResult::OK)
+      return false;
+
+    // The menu can replace or free ImGui textures on the very next frame.
+    // Retire this submission before it reuses the vertex buffers or descriptors.
+    gpu.WaitForFenceCounter(fence);
+    if (gpu.GetCompletedFenceCounter() < fence)
+      return false;
+    if (!presented)
+    {
+      INFO_LOG("WoPlay menu first frame completed (fence {})", fence);
+      woplay_flush_core_logs();
+      presented = true;
+    }
+    return true;
+  }
+
+  bool Setup()
+  {
+    DebugAssert(VideoThread::IsOnThread());
+    if (!g_gpu_device || g_gpu_device->GetRenderAPI() != RenderAPI::Vulkan)
+      return false;
+    VulkanDevice& gpu = VulkanDevice::GetInstance();
+    INFO_LOG("WoPlay menu draining game submissions");
+    woplay_flush_core_logs();
+    gpu.WaitForGPUIdle();
+    auto* swap = static_cast<VulkanSwapChain*>(gpu.GetMainSwapChain());
+    if (!swap || !swap->GetWidth() || !swap->GetHeight() || swap->GetImageCount() < 2)
+      return false;
+
+    WoVulkanMenu menu{};
+    menu.instance = VulkanLoader::GetVulkanInstance();
+    menu.physicalDevice = gpu.GetVulkanPhysicalDevice();
+    menu.device = gpu.GetVulkanDevice();
+    menu.queueFamily = gpu.GetGraphicsQueueFamilyIndex();
+    vkGetDeviceQueue(menu.device, menu.queueFamily, 0, &menu.queue);
+    menu.imageCount = swap->GetImageCount();
+    menu.getProcAddr = vkGetInstanceProcAddr;
+    menu.renderer = this;
+    menu.colorFormat = VulkanDevice::TEXTURE_FORMAT_MAPPING[static_cast<u8>(swap->GetFormat())];
+    if (!gpu.GetOptionalExtensions().vk_khr_dynamic_rendering)
+    {
+      menu.renderPass = gpu.GetSwapChainRenderPass(swap->GetFormat(), VK_ATTACHMENT_LOAD_OP_CLEAR);
+      if (!menu.renderPass)
+        return false;
+    }
+    frame.renderWidth = swap->GetWidth();
+    frame.renderHeight = swap->GetHeight();
+    menu.wait = [](void*) { VulkanDevice::GetInstance().WaitForGPUIdle(); };
+    menu.present = [](void* owner, uint32_t, uint32_t, void (*draw)(VkCommandBuffer, void*), void* data) {
+      return static_cast<Menu*>(owner)->Present(draw, data);
+    };
+    wo_vulkan_menu_setup(&menu);
+    INFO_LOG("WoPlay menu game queue idle, initializing {}x{}, {} images, dynamic rendering {}",
+             frame.renderWidth, frame.renderHeight, menu.imageCount, !menu.renderPass);
+    woplay_flush_core_logs();
+    return true;
+  }
+
+};
+}
+
+bool Pause()
+{
+  wo_game_frame(0);
+  undo_deadline = {};
+  if (pending == Action::QuickSave || pending == Action::QuickLoad || pending == Action::Undo)
+  {
+    if (pending == Action::Undo)
+    {
+      if (System::CanUndoLoadState())
+      {
+        System::UndoLoadState();
+        INFO_LOG("WoPlay undo load frame {}", System::GetFrameNumber());
+      }
+    }
+    else
+    {
+      StateSlots slots(wo_state_dir());
+      const bool save = pending == Action::QuickSave;
+      Transfer(slots, WoStateMenu::Cycle, slots.Pick(WoStateMenu::Cycle, save), save);
+    }
+    woplay_flush_core_logs();
+    System::PauseSystem(false);
+    wo_game_frame(1);
+    return true;
+  }
+  INFO_LOG("Opening WoPlay pause menu");
+  Menu menu;
+  menu.Prepare();
+  auto& frame = menu.frame;
+  bool initialized = false;
+  for (;;)
+  {
+    frame.action = WoNone;
+    VideoThread::RunOnThreadAndSync([&]() {
+      // Keep the handoff, menu draws and teardown in one video FIFO command.
+      // Only cheat updates must return briefly to the core thread.
+      if (!initialized)
+      {
+        if (!menu.Setup())
+        {
+          ERROR_LOG("WoPlay menu Vulkan setup failed");
+          frame.action = WoResume;
+          return;
+        }
+        initialized = true;
+      }
+      while (!frame.action)
+      {
+        if (!SwitchRunning())
+          frame.action = WoExit;
+        else if (!wo_vulkan_menu_frame(&frame))
+        {
+          ERROR_LOG("WoPlay menu presentation failed");
+          frame.action = WoResume;
+        }
+      }
+      if (frame.action != WoCheat)
+      {
+        wo_glass_end();
+        const WoVulkanMenu empty{};
+        wo_vulkan_menu_setup(&empty);
+      }
+    });
+    INFO_LOG("WoPlay menu action {} index {}", frame.action, frame.index);
+    woplay_flush_core_logs();
+    if (frame.action != WoCheat)
+      break;
+    menu.Toggle(frame.index);
+  }
+  if (frame.action == WoExit)
+  {
+    if (std::string_view(wo_option("save_on_exit", "true")) == "true" &&
+        !Transfer(menu.slots, WoStateMenu::Auto, menu.slots.Pick(WoStateMenu::Auto, true), true) && SwitchRunning())
+      frame.action = WoResume;
+    else
+      return false;
+  }
+  // Applying video or rewind settings can invalidate the selected snapshot.
+  if (frame.action == WoRewind && static_cast<unsigned>(frame.index) < System::GetAvailableRewindSlots())
+  {
+    const auto target = System::GetRewindSlotMetadata(frame.index).frame_number;
+    System::LoadRewindSlot(frame.index);
+    INFO_LOG("WoPlay rewind slot {} target {} restored {}", frame.index, target, System::GetFrameNumber());
+  }
+  if (frame.changed)
+  {
+    const unsigned old_limit = rewind_limit;
+    System::SetFastForwardEnabled(false);
+    {
+      auto lock = Core::GetSettingsLock();
+      Configure(*Core::GetBaseSettingsLayer());
+    }
+    System::ApplySettings(false);
+    if (old_limit != rewind_limit && g_settings.rewind_enable)
+      System::ClearMemorySaveStates(true, true);
+    VideoPresenter::ReloadPostProcessingSettings(true, false, false);
+  }
+  if (frame.action == WoSave || frame.action == WoLoad)
+    Transfer(menu.slots, menu.slots.selected, frame.index, frame.action == WoSave);
+  woplay_flush_core_logs();
+  System::PauseSystem(false);
+  if (frame.action == WoReset || frame.action == WoRestart)
+    System::ResetSystem();
+  wo_game_frame(1);
+  return true;
+}
+
+void ShutdownMenu()
+{
+  VideoThread::RunOnThreadAndSync([] { wo_glass_shutdown(); });
+}
+} // namespace WoPlay
+

@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "achievements.h"
+#ifdef __SWITCH__
+#include "duckstation-switch/woplay.h"
+#endif
 #include "cheats.h"
 #include "core.h"
 #include "cpu_code_cache.h"
@@ -138,7 +141,16 @@ static constexpr const HotkeyInfo s_hotkey_list[] = {
   {"OpenPauseMenu", TRANSLATE_NOOP("Hotkeys", "Interface"), TRANSLATE_NOOP("Hotkeys", "Open Pause Menu"),
    [](InputButtonEvent event) {
      if (event == InputButtonEvent::Released && System::CanPauseSystem(true))
+     {
+#ifdef __SWITCH__
+       if (WoPlay::Active())
+       {
+         WoPlay::RequestPause();
+         return;
+       }
+#endif
        FullscreenUI::OpenPauseMenu();
+     }
    }},
 
   {"TogglePauseMenu", TRANSLATE_NOOP("Hotkeys", "Interface"), TRANSLATE_NOOP("Hotkeys", "Toggle Pause Menu"),
@@ -239,6 +251,14 @@ static constexpr const HotkeyInfo s_hotkey_list[] = {
 
   {"Rewind", TRANSLATE_NOOP("Hotkeys", "System"), TRANSLATE_NOOP("Hotkeys", "Rewind (Hold)"),
    [](InputButtonEvent event) {
+#ifdef __SWITCH__
+     if (WoPlay::Active())
+     {
+       if (event == InputButtonEvent::Released)
+         WoPlay::RequestPause(WoPlay::Action::Rewind);
+       return;
+     }
+#endif
      if (event != InputButtonEvent::Pressed)
        System::SetRewindState(false);
      else if (System::IsValid() && HotkeyCheckRewindAvailability())
@@ -753,15 +773,31 @@ static constexpr const HotkeyInfo s_hotkey_list[] = {
   {"LoadSelectedSaveState", TRANSLATE_NOOP("Hotkeys", "Save States"),
    TRANSLATE_NOOP("Hotkeys", "Load From Selected Slot"),
    [](InputButtonEvent event) {
-     if (event == InputButtonEvent::Released)
-       VideoThread::RunOnThread(SaveStateSelectorUI::LoadCurrentSlot);
+     if (event != InputButtonEvent::Released)
+       return;
+#ifdef __SWITCH__
+     if (WoPlay::Active())
+     {
+       WoPlay::RequestPause(WoPlay::Action::QuickLoad);
+       return;
+     }
+#endif
+     VideoThread::RunOnThread(SaveStateSelectorUI::LoadCurrentSlot);
    }},
 
   {"SaveSelectedSaveState", TRANSLATE_NOOP("Hotkeys", "Save States"),
    TRANSLATE_NOOP("Hotkeys", "Save To Selected Slot"),
    [](InputButtonEvent event) {
-     if (event == InputButtonEvent::Released)
-       VideoThread::RunOnThread(SaveStateSelectorUI::SaveCurrentSlot);
+     if (event != InputButtonEvent::Released)
+       return;
+#ifdef __SWITCH__
+     if (WoPlay::Active())
+     {
+       WoPlay::RequestPause(WoPlay::Action::QuickSave);
+       return;
+     }
+#endif
+     VideoThread::RunOnThread(SaveStateSelectorUI::SaveCurrentSlot);
    }},
 
   {"SelectPreviousSaveStateSlot", TRANSLATE_NOOP("Hotkeys", "Save States"),

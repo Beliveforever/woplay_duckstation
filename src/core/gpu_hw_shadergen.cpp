@@ -3148,6 +3148,13 @@ float4 SampleFromVRAM(TEXPAGE_VALUE texpage, DECLARE_UV_LIMITS(float2 coords, fl
                               shader_blending && !sel.use_rov, sel.use_rov);
   }
 
+#ifdef __SWITCH__
+  // Eden lacks Maxwell IMUL (reg). Both components are at most 255, so
+  // the product is exact in float32 before the integer shifts below.
+  ss << "#define MODULATE_RGB(a,b) uint3(float3(a) * float3(b))\n";
+#else
+  ss << "#define MODULATE_RGB(a,b) ((a) * (b))\n";
+#endif
   ss << R"(
 {
   // Round half up like the PSX, with the same bias as FloatToIntegerCoords().
@@ -3199,9 +3206,9 @@ float4 SampleFromVRAM(TEXPAGE_VALUE texpage, DECLARE_UV_LIMITS(float2 coords, fl
     #if !TRUE_COLOR
       icolor = uint3(texcol.rgb * float3(255.0, 255.0, 255.0)) >> 3;
       #if MODULATION_CROP
-        icolor = (icolor * (vertcol >> 3)) >> 1;
+        icolor = MODULATE_RGB(icolor, vertcol >> 3) >> 1;
       #else
-        icolor = (icolor * vertcol) >> 4;
+        icolor = MODULATE_RGB(icolor, vertcol) >> 4;
       #endif
       #if DITHERING
         icolor = ApplyDithering(fragpos, icolor);
@@ -3211,9 +3218,9 @@ float4 SampleFromVRAM(TEXPAGE_VALUE texpage, DECLARE_UV_LIMITS(float2 coords, fl
     #else
       icolor = uint3(texcol.rgb * float3(255.0, 255.0, 255.0));
       #if MODULATION_CROP
-        icolor = (icolor * (vertcol >> 3)) >> 4;
+        icolor = MODULATE_RGB(icolor, vertcol >> 3) >> 4;
       #else
-        icolor = (icolor * vertcol) >> 7;
+        icolor = MODULATE_RGB(icolor, vertcol) >> 7;
       #endif
       icolor = min(icolor, uint3(255u, 255u, 255u));
     #endif

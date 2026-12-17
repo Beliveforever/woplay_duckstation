@@ -47,7 +47,7 @@
 #include <mach/task.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
-#else
+#elif !defined(__SWITCH__)
 #include <pthread_np.h>
 #endif
 #endif
@@ -892,6 +892,8 @@ u64 Threading::GetThreadCpuTime()
   return user.u64time + kernel.u64time;
 #elif defined(__APPLE__)
   return getthreadtime(pthread_mach_thread_np(pthread_self()));
+#elif defined(__SWITCH__)
+  return 0;
 #else
   return get_thread_time(nullptr);
 #endif
@@ -949,6 +951,8 @@ u32 Threading::GetProcessorCount()
     return static_cast<uint32_t>(count);
   else
     return 1;
+#elif defined(__SWITCH__)
+  return 3;
 #else
 #error Unsupported platform
 #endif
@@ -995,7 +999,7 @@ void Threading::SetNameOfCurrentThread(const char* name)
   prctl(PR_SET_NAME, name, 0, 0, 0);
 #elif defined(__APPLE__)
   pthread_setname_np(name);
-#else
+#elif !defined(__SWITCH__)
   pthread_set_name_np(pthread_self(), name);
 #endif
 }
@@ -1081,15 +1085,22 @@ bool Threading::KernelSemaphore::TimedWait(u64 timeout_ns)
                                 static_cast<clock_res_t>(timeout_ns % 1000000000)};
   return (semaphore_timedwait(NATIVE_SEMAPHORE(m_data), time) == KERN_SUCCESS);
 #else
-  // Use a monotonic deadline, so that wall clock changes don't affect the timeout.
   struct timespec ts;
+#ifdef __SWITCH__
+  clock_gettime(CLOCK_REALTIME, &ts);
+#else
   clock_gettime(CLOCK_MONOTONIC, &ts);
+#endif
   const u64 deadline_ns = static_cast<u64>(ts.tv_sec) * 1000000000 + static_cast<u64>(ts.tv_nsec) + timeout_ns;
   ts.tv_sec = static_cast<time_t>(deadline_ns / 1000000000);
   ts.tv_nsec = static_cast<long>(deadline_ns % 1000000000);
   do
   {
+#ifdef __SWITCH__
+    if (sem_timedwait(NATIVE_SEMAPHORE(m_data), &ts) == 0) [[likely]]
+#else
     if (sem_clockwait(NATIVE_SEMAPHORE(m_data), CLOCK_MONOTONIC, &ts) == 0) [[likely]]
+#endif
       return true;
   } while (errno == EINTR);
   return false;

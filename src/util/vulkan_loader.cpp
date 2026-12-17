@@ -25,6 +25,9 @@
 LOG_CHANNEL(GPUDevice);
 
 extern "C" {
+#ifdef __SWITCH__
+PFN_vkVoidFunction VKAPI_CALL vk_icdGetInstanceProcAddr(VkInstance, const char*);
+#endif
 
 #define VULKAN_MODULE_ENTRY_POINT(name, required) PFN_##name name;
 #define VULKAN_INSTANCE_ENTRY_POINT(name, required) PFN_##name name;
@@ -95,6 +98,20 @@ ALIGN_TO_CACHE_LINE static Locals s_locals;
 
 bool VulkanLoader::LoadVulkanLibrary(WindowInfoType wtype, Error* error)
 {
+#ifdef __SWITCH__
+  for (const DynamicLibrary::OptionalSymbolTable& entry : s_vulkan_module_entry_points)
+  {
+    *entry.ptr = reinterpret_cast<void*>(vk_icdGetInstanceProcAddr(VK_NULL_HANDLE, entry.name));
+    if (!*entry.ptr && std::strcmp(entry.name, "vkGetInstanceProcAddr") == 0)
+      *entry.ptr = reinterpret_cast<void*>(&vk_icdGetInstanceProcAddr);
+    if (!*entry.ptr && entry.required)
+    {
+      Error::SetStringFmt(error, "mesa-switch does not expose {}", entry.name);
+      return false;
+    }
+  }
+  INFO_LOG("Using the statically linked mesa-switch Vulkan ICD.");
+#else
   if (s_locals.library.IsOpen())
     return true;
 
@@ -124,6 +141,7 @@ bool VulkanLoader::LoadVulkanLibrary(WindowInfoType wtype, Error* error)
     return false;
   }
 
+#endif
   return true;
 }
 
@@ -412,6 +430,11 @@ bool VulkanLoader::SelectInstanceExtensions(VulkanDevice::ExtensionList* extensi
     return false;
   };
 
+#ifdef VK_USE_PLATFORM_VI_NN
+  if (wtype == WindowInfoType::Switch && (!SupportsExtension(VK_KHR_SURFACE_EXTENSION_NAME, true) ||
+                                          !SupportsExtension(VK_NN_VI_SURFACE_EXTENSION_NAME, true)))
+    return false;
+#endif
 #ifdef VK_USE_PLATFORM_WIN32_KHR
   if (wtype == WindowInfoType::Win32 && (!SupportsExtension(VK_KHR_SURFACE_EXTENSION_NAME, true) ||
                                          !SupportsExtension(VK_KHR_WIN32_SURFACE_EXTENSION_NAME, true)))
