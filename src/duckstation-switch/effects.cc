@@ -1,6 +1,13 @@
 #include "effects.h"
 #include "woplay/emulation/shader_stack.hpp"
 #include <cmath>
+#include "woplay/emulation/psx_layout.hpp"
+
+WoPlay::Frame WoPlay::ReadFrame(const char* value)
+{
+  const auto f = woplay::PsxFrame::read(value);
+  return {f.x, f.y, f.width, f.height};
+}
 
 std::vector<WoPlay::SlangLayer> WoPlay::ReadSlangLayers(const char* preset, const char* parameters)
 {

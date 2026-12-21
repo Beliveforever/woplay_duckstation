@@ -8,6 +8,7 @@
 #include "core/system.h"
 #include "core/video_presenter.h"
 #include "core/video_thread.h"
+#include "core/gpu_backend.h"
 #include "util/ini_settings_interface.h"
 #include "util/vulkan_device.h"
 #include "util/vulkan_swap_chain.h"
@@ -137,6 +138,32 @@ static std::string FirstCardName()
   return "card1.mcd";
 }
 
+static void ConfigureDisplay(SettingsInterface& si)
+{
+  const char* overlay = Settings::BORDER_OVERLAY_SECTION_NAME;
+  const char* path = wo_option("overlayPath", "");
+  const bool enabled = std::strcmp(wo_option("overlayEnabled", "false"), "true") == 0 && *path;
+  si.SetStringValue(overlay, "PresetName", enabled ? "WoPlay" : "");
+  si.SetStringValue(overlay, "ImagePath", enabled ? path : "");
+  si.SetBoolValue(overlay, "DestinationAlphaBlend", std::strcmp(wo_option("overlayLayer", "above"), "above") == 0);
+
+  const bool custom = std::string_view(wo_option("Display/AspectRatio", "")) == "custom";
+  si.SetBoolValue(overlay, "CustomFrameEnabled", custom);
+  si.SetStringValue(overlay, "CustomFrame", wo_option("WoPlay/CustomFrame", ""));
+}
+
+// Overlay and layout edits do not change emulation, input, shaders or the GPU backend.
+static std::vector<std::string> CoreOptions()
+{
+  std::vector<std::string> values;
+  for (u32 i = 0; const char* key = wo_option_key(i++);)
+  {
+    if (!std::string_view(key).starts_with("overlay") && std::string_view(key) != "WoPlay/CustomFrame")
+      values.emplace_back(wo_option(key, ""));
+  }
+  return values;
+}
+
 void Configure(SettingsInterface& si)
 {
   si.SetStringValue("GPU", "Renderer", "Vulkan");
@@ -161,7 +188,9 @@ void Configure(SettingsInterface& si)
     const std::string section(second_pad ? "Pad2" : path.substr(0, slash));
     const char* name = key + slash + 1;
     const char* value = wo_option(key, "");
-    if (section == "Pad1" || section == "Pad2" || section == "Hotkeys")
+    if (path == "Display/AspectRatio" && std::string_view(value) == "custom")
+      si.SetStringValue("Display", name, "Auto (Game Native)");
+    else if (section == "Pad1" || section == "Pad2" || section == "Hotkeys")
     {
       if (std::string_view(name) == "Type")
         si.SetStringValue(section.c_str(), "Type", value);
@@ -196,12 +225,7 @@ void Configure(SettingsInterface& si)
   si.SetFloatValue("Main", "RewindFrequency", std::clamp(std::atoi(wo_option("rewind_interval_seconds", "2")), 1, 10));
   si.SetUIntValue("Main", "RewindBufferSizeMB", rewind_mb);
 
-  const char* overlay = Settings::BORDER_OVERLAY_SECTION_NAME;
-  const char* path = wo_option("overlayPath", "");
-  const bool enabled = std::strcmp(wo_option("overlayEnabled", "false"), "true") == 0 && *path;
-  si.SetStringValue(overlay, "PresetName", enabled ? "WoPlay" : "");
-  si.SetStringValue(overlay, "ImagePath", enabled ? path : "");
-  si.SetBoolValue(overlay, "DestinationAlphaBlend", std::strcmp(wo_option("overlayLayer", "above"), "above") == 0);
+  ConfigureDisplay(si);
 
   const char* chain = PostProcessing::Config::DISPLAY_CHAIN_SECTION_NAME;
   const auto layers = ReadSlangLayers(wo_option("shaderPreset", ""), wo_option("shaderParameters", "{}"));
@@ -253,6 +277,37 @@ struct Menu
   std::vector<WoStateMenu::Point> points;
   std::string binding;
   bool presented = false;
+  bool preview_attempted = false;
+  std::vector<u32> preview;
+
+  void CaptureLayoutPreview()
+  {
+    // Only the editor needs a readback. Capture the game without its previous bezel.
+    preview_attempted = true;
+    Image image;
+    Error error;
+    const GSVector2i size(480, 360);
+    const bool ok = VideoPresenter::RenderScreenshotToBuffer(size, GSVector4i::loadh(size), false, true, &image, &error);
+    VideoThread::GetGPUBackend()->RestoreDeviceContext();
+    if (!ok)
+    {
+      WARNING_LOG("WoPlay layout preview unavailable: {}", error.GetDescription());
+      return;
+    }
+    auto rgba = image.ConvertToRGBA8(&error);
+    if (!rgba)
+      return;
+    preview.resize(size.x * size.y);
+    const u8* pixel = rgba->GetPixels();
+    for (auto& color : preview)
+    {
+      color = (u32(pixel[0]) << 16) | (u32(pixel[1]) << 8) | pixel[2];
+      pixel += 4;
+    }
+    frame.backdropRgb = preview.data();
+    frame.backdropWidth = size.x;
+    frame.backdropHeight = size.y;
+  }
   Cheats::CodeInfoList codes;
   std::vector<WoMenuItem> cheats;
   std::vector<std::string> enabled;
@@ -421,6 +476,7 @@ struct Menu
     VulkanDevice& gpu = VulkanDevice::GetInstance();
     INFO_LOG("WoPlay menu draining game submissions");
     woplay_flush_core_logs();
+    VideoThread::GetGPUBackend()->FlushRender();
     gpu.WaitForGPUIdle();
     auto* swap = static_cast<VulkanSwapChain*>(gpu.GetMainSwapChain());
     if (!swap || !swap->GetWidth() || !swap->GetHeight() || swap->GetImageCount() < 2)
@@ -484,6 +540,7 @@ bool Pause()
     return true;
   }
   INFO_LOG("Opening WoPlay pause menu");
+  const auto previous_options = CoreOptions();
   Menu menu;
   menu.Prepare();
   auto& frame = menu.frame;
@@ -506,6 +563,8 @@ bool Pause()
       }
       while (!frame.action)
       {
+        if (frame.requestLayoutPreview && !menu.preview_attempted)
+          menu.CaptureLayoutPreview();
         if (!SwitchRunning())
           frame.action = WoExit;
         else if (!wo_vulkan_menu_frame(&frame))
@@ -519,9 +578,12 @@ bool Pause()
         wo_glass_end();
         const WoVulkanMenu empty{};
         wo_vulkan_menu_setup(&empty);
+        // EndPresent unbinds the game's VRAM targets. Even a plain Resume must
+        // rebind them before the first guest draw, just like the normal presenter.
+        VideoThread::GetGPUBackend()->RestoreDeviceContext();
       }
     });
-    INFO_LOG("WoPlay menu action {} index {}", frame.action, frame.index);
+    INFO_LOG("WoPlay menu action {} index {} changed {}", frame.action, frame.index, frame.changed);
     woplay_flush_core_logs();
     if (frame.action != WoCheat)
       break;
@@ -544,21 +606,35 @@ bool Pause()
   }
   if (frame.changed)
   {
+    const bool core_changed = previous_options != CoreOptions();
     const unsigned old_limit = rewind_limit;
-    System::SetFastForwardEnabled(false);
+    INFO_LOG("WoPlay applying {} settings", core_changed ? "core and display" : "overlay and layout");
+    woplay_flush_core_logs();
+    if (core_changed && System::IsFastForwardEnabled())
+      System::SetFastForwardEnabled(false);
     {
       auto lock = Core::GetSettingsLock();
-      Configure(*Core::GetBaseSettingsLayer());
+      auto& si = *Core::GetBaseSettingsLayer();
+      if (core_changed)
+        Configure(si);
+      else
+        ConfigureDisplay(si);
     }
-    System::ApplySettings(false);
-    if (old_limit != rewind_limit && g_settings.rewind_enable)
-      System::ClearMemorySaveStates(true, true);
-    VideoPresenter::ReloadPostProcessingSettings(true, false, false);
+    if (core_changed)
+    {
+      System::ApplySettings(false);
+      if (old_limit != rewind_limit && g_settings.rewind_enable)
+        System::ClearMemorySaveStates(true, true);
+    }
+    VideoPresenter::ReloadWoPlayDisplay(core_changed);
+    INFO_LOG("WoPlay display ready for resume");
   }
   if (frame.action == WoSave || frame.action == WoLoad)
     Transfer(menu.slots, menu.slots.selected, frame.index, frame.action == WoSave);
   woplay_flush_core_logs();
   System::PauseSystem(false);
+  INFO_LOG("WoPlay game resumed");
+  woplay_flush_core_logs();
   if (frame.action == WoReset || frame.action == WoRestart)
     System::ResetSystem();
   wo_game_frame(1);

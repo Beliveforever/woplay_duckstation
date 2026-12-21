@@ -10,6 +10,7 @@
           "options": [
             {
               "key": "Display/AspectRatio",
+              "layout_editor": true,
               "label": "画面比例",
               "type": "enum",
               "default": "Auto (Game Native)",
@@ -29,8 +30,19 @@
                 {
                   "value": "Stretch To Fill",
                   "label": "铺满屏幕"
+                },
+                {
+                  "value": "custom",
+                  "label": "自定义"
                 }
               ]
+            },
+            {
+              "key": "WoPlay/CustomFrame",
+              "type": "string",
+              "label": "自定义画面",
+              "editor_only": true,
+              "default": ""
             },
             {
               "key": "Display/Scaling",

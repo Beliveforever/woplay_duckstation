@@ -113,6 +113,9 @@ void TogglePostProcessing();
 
 /// Reloads post-processing settings. Only callable from the CPU thread.
 void ReloadPostProcessingSettings(bool display, bool internal, bool reload_shaders);
+#ifdef __SWITCH__
+void ReloadWoPlayDisplay(bool update_postfx);
+#endif
 
 // Draws the specified bounding box with display rotation and pre-rotation.
 void DrawScreenQuad(const GSVector4i rect, GSVector4 uv_rect, const GSVector2i target_size,

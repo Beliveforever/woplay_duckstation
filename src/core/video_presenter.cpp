@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "video_presenter.h"
+#ifdef __SWITCH__
+#include "duckstation-switch/effects.h"
+#endif
 #include "core.h"
 #include "fullscreenui.h"
 #include "fullscreenui_private.h"
@@ -143,6 +146,7 @@ struct Locals
   GSVector4i border_overlay_display_rect = GSVector4i::cxpr(0);
 #ifdef __SWITCH__
   bool woplay_overlay = false;
+  WoPlay::Frame woplay_frame{};
 #endif
 
   // Low-traffic variables down here.
@@ -727,6 +731,23 @@ GPUPresentResult VideoPresenter::RenderDisplay(GPUTexture* target, const GSVecto
       draw_rect = GSVector4i::zero();
     }
   }
+
+#ifdef __SWITCH__
+  // Only the final presentation uses the player layout. Save previews keep the original image.
+  const auto& frame = s_locals.woplay_frame;
+  if (postfx && !is_vram_view && frame.width > 0 && HasDisplayTexture())
+  {
+    source_rect = s_locals.display_texture_rect;
+    display_rect = draw_rect = GSVector4i(static_cast<int>(std::lround(frame.x * target_size.x)),
+                                         static_cast<int>(std::lround(frame.y * target_size.y)),
+                                         static_cast<int>(std::lround((frame.x + frame.width) * target_size.x)),
+                                         static_cast<int>(std::lround((frame.y + frame.height) * target_size.y)));
+    if (have_overlay)
+      overlay_display_rect = display_rect;
+    display_rect_without_overlay = draw_rect_without_overlay =
+      have_overlay ? GSVector4i::loadh(display_rect.rsize()) : display_rect;
+  }
+#endif
 
   // There's a bunch of scenarios where we need to use intermediate buffers.
   // If we have post-processing and overlays enabled, postfx needs to happen on an intermediate buffer first.
@@ -2036,6 +2057,42 @@ void VideoPresenter::TogglePostProcessing()
   });
 }
 
+#ifdef __SWITCH__
+void VideoPresenter::ReloadWoPlayDisplay(bool update_postfx)
+{
+  // Menu rendering shares the device. Finish the transition on its owning thread before unpausing.
+  VideoThread::RunOnThreadAndSync([update_postfx]() {
+    auto* backend = VideoThread::GetGPUBackend();
+    if (!backend)
+      return;
+    const bool had_overlay = HasBorderOverlay();
+    const bool above = s_locals.border_overlay_destination_alpha_blend;
+    const std::string previous_path = s_locals.border_overlay_image_path;
+    if (LoadOverlaySettings())
+    {
+      if (previous_path != s_locals.border_overlay_image_path)
+        LoadOverlayTexture();
+      // Image-only changes can keep all existing display pipelines.
+      if (had_overlay != HasBorderOverlay() || above != s_locals.border_overlay_destination_alpha_blend)
+      {
+        Error error;
+        if (!CompileDisplayPipelines(true, false, false, &error))
+        {
+          VideoThread::ReportFatalErrorAndShutdown(fmt::format("Failed to update overlay: {}", error.GetDescription()));
+          return;
+        }
+      }
+    }
+    if (update_postfx)
+    {
+      UpdatePostProcessingSettings(false);
+      UpdateRequestedSubframeCount();
+    }
+    backend->RestoreDeviceContext();
+  });
+}
+#endif
+
 void VideoPresenter::ReloadPostProcessingSettings(bool display, bool internal, bool reload_shaders)
 {
   DebugAssert(Host::IsOnCoreThread());
@@ -2087,6 +2144,9 @@ bool VideoPresenter::LoadOverlaySettings()
   bool alpha_blend = s_locals.border_overlay_alpha_blend;
   bool destination_alpha_blend = s_locals.border_overlay_destination_alpha_blend;
 #ifdef __SWITCH__
+  s_locals.woplay_frame = Core::GetBoolSettingValue(Settings::BORDER_OVERLAY_SECTION_NAME, "CustomFrameEnabled", false) ?
+      WoPlay::ReadFrame(Core::GetStringSettingValue(Settings::BORDER_OVERLAY_SECTION_NAME, "CustomFrame").c_str()) :
+      WoPlay::Frame{};
   s_locals.woplay_overlay = (preset_name == "WoPlay");
   if (s_locals.woplay_overlay)
   {

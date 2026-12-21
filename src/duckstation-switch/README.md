@@ -1,4 +1,4 @@
-# DuckStation for Switch 1.0.3
+# DuckStation for Switch 1.0.4
 
 This Switch port supports WoPlay PS1 sessions and standalone launches. A direct game path in `argv[1]` takes priority. With no path the host opens a matching DuckStation session from WoPlay, or starts the standalone UI if no matching session exists.
 
@@ -26,7 +26,7 @@ The following CMake path options default to existing checkouts relative to this 
 
 ## Package and launch from WoPlay
 
-The build creates `build-nx/duckstation-switch-1.0.3.zip` and `build-nx/duckstation.nro`. Use the ZIP for WoPlay. The core requires a client with storage paths v1.
+The build creates `build-nx/duckstation-switch-1.0.4.zip` and `build-nx/duckstation.nro`. Use the ZIP for WoPlay. The core requires a client with storage paths v1.
 
 Install the complete module package through WoPlay. It includes settings, translations, menu assets and the NRO. Put your PS1 BIOS in `sdmc:/WoPlay/bios/duckstation/`. If this directory is missing or empty, the module uses an existing `sdmc:/WoPlay/system/duckstation/` directory. Launch WoPlay with full application memory and select DuckStation for a PlayStation game. WoPlay supplies the game path, profile, memory card directory and the directory for save states. Press ZL + ZR for the shared pause menu. A confirms and B goes back.
 
@@ -47,13 +47,15 @@ Bind fast forward, quick save, quick load and rewind in Controls. Fast forward s
 
 When launched by WoPlay, the Switch host boots directly into the game and submits a black frame on the game swapchain before compiling pipelines. Native landing and loading screens stay hidden. This does not skip shader compilation or the emulated PS1 boot sequence. The WoPlay pause menu and runtime notifications remain available. Standalone launches retain the native interface and loading progress.
 
-The video thread drains game work and uses the existing Vulkan device and swapchain for the menu. It waits for each menu submission before reusing or freeing the menu buffers. The SDK's single-screen backend runs inline on that thread. Save previews come from DuckStation's embedded state screenshot, so opening the menu does not require a framebuffer readback.
+The video thread flushes queued game draws, drains game work and uses the existing Vulkan device and swapchain for the menu. It waits for each menu submission before reusing or freeing the menu buffers. The SDK's single-screen backend runs inline on that thread. When the menu closes the video thread rebinds the VRAM target, read texture, viewport and scissor before the next game draw. Overlay-only edits skip core settings reload. Save previews come from DuckStation's embedded state screenshot, so opening the menu does not require a framebuffer readback.
 
 For a hardware pause failure, enable WoPlay file logging at Info or more verbose. Check the last pause request, game queue idle marker and first completed frame fence in `sdmc:/WoPlay/Fronter/logs/psx/duckstation.log` (or `.log.previous` after one restart). These distinguish failure before the handoff, during initialization and after the first frame. Keep the game and BIOS out of the report.
 
 By default the core mirrors VRAM in software for reliable save state readbacks. This can cost CPU time. On exit the host releases menu and game resources, then schedules the session return program with the original ID through libnx. WoPlay handles the HOME flag for desktop sessions. Testing the NRO directly in Eden does not exercise an hbmenu chainload.
 
 ### Display and controls
+
+Choose Custom under Display > Aspect ratio and open the layout editor. Drag the game or its handles, or use the position and size controls. Confirm saves a normalized frame for this game. Cancel discards the draft. Selecting a standard aspect ratio keeps the saved custom frame for next time. The preview captures one paused image only when opening the editor. It does not resize the bezel or change save-state thumbnails.
 
 In the Display page, use L/R to open the Overlay and Shader tabs. Local overlay files go in `sdmc:/WoPlay/overlays/psx/`. A transparent PNG can frame the game above or below its viewport. The shader browser starts at `sdmc:/WoPlay/shaders/retroarch-slang/`. Keep a preset's referenced sources, include files and textures together with the `.slangp` file. Direct `.slang` files work as single-pass stages. The menu also supports stacked layers, parameter overrides and a built-in texture filter mode. DuckStation processes the game image before blending the overlay.
 
@@ -67,6 +69,6 @@ Settings, memory cards and save states live under `sdmc:/switch/duckstation/`. L
 
 First launch migrates the 0.0.1 interpreter and OpenGL defaults to Recompiler and Vulkan. The Switch/VulkanJITDefaults key prevents repeating the migration. ARM64 JIT uses a 48 MiB libnx CodeMemory allocation with separate writable and executable mappings. RAM blocks check guest code on entry with fastmem disabled. If CodeMemory is unavailable, the log reports fallback to the interpreter for that run.
 
-For an Eden smoke test, disable Eden's GPU Macro JIT in an isolated profile. This leaves the PS1 recompiler enabled. Check the core log for the Mesa version, hardware framebuffer and compiled guest PC. A BIOS startup begins at 0xBFC00000. Confirm the rendered image, pause, close the session and start another session before exiting.
+For an Eden smoke test, disable Eden's GPU Macro JIT in an isolated profile. This leaves the PS1 recompiler enabled. Check the core log for the Mesa version, hardware framebuffer and compiled guest PC. A BIOS startup begins at 0xBFC00000. Use a game with continuous GPU draws. Resume repeatedly with no changes, switch the bezel at 4x, then reopen and close the menu. Confirm that rendering continues and that Eden logs no unmapped GPU reads. Close the session and start another session before exiting.
 
 Physical disc drives, APNG, the desktop debugger and Discord integration are unavailable. Test performance and hbmenu handoff on hardware. BIOS-only sessions without a game serial cannot create a per-game resume state.

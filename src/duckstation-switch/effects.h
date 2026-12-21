@@ -5,6 +5,9 @@
 #include <vector>
 
 namespace WoPlay {
+struct Frame { float x, y, width, height; };
+Frame ReadFrame(const char* value);
+
 struct SlangLayer
 {
   std::string path;
