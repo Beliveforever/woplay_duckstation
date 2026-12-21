@@ -13,7 +13,7 @@
 #include "util/vulkan_device.h"
 #include "util/vulkan_swap_chain.h"
 #include "util/vulkan_loader.h"
-#include "util/image.h"
+#include "util/vulkan_texture.h"
 #include "common/error.h"
 #include "common/file_system.h"
 #include "common/log.h"
@@ -277,37 +277,42 @@ struct Menu
   std::vector<WoStateMenu::Point> points;
   std::string binding;
   bool presented = false;
-  bool preview_attempted = false;
-  std::vector<u32> preview;
+  bool preview_presented = false;
+  VkImageView preview_view = VK_NULL_HANDLE;
 
-  void CaptureLayoutPreview()
+  void PrepareLayoutPreview(WoVulkanMenu& menu)
   {
-    // Only the editor needs a readback. Capture the game without its previous bezel.
-    preview_attempted = true;
-    Image image;
-    Error error;
-    const GSVector2i size(480, 360);
-    const bool ok = VideoPresenter::RenderScreenshotToBuffer(size, GSVector4i::loadh(size), false, true, &image, &error);
-    VideoThread::GetGPUBackend()->RestoreDeviceContext();
-    if (!ok)
+    // The paused display may be a subrect of VRAM. Sample it in place, with
+    // the PS1 mask bit forced opaque, until the menu releases its descriptor.
+    auto* texture = static_cast<VulkanTexture*>(VideoPresenter::GetDisplayTexture());
+    if (!texture || texture->IsMultisampled())
+      return;
+
+    const auto& rect = VideoPresenter::GetDisplayTextureRect();
+    VkImageViewCreateInfo view{};
+    view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view.image = texture->GetImage();
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.format = texture->GetVkFormat();
+    view.components.a = VK_COMPONENT_SWIZZLE_ONE;
+    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    if (vkCreateImageView(menu.device, &view, nullptr, &menu.previewView) != VK_SUCCESS)
     {
-      WARNING_LOG("WoPlay layout preview unavailable: {}", error.GetDescription());
+      menu.previewView = VK_NULL_HANDLE;
+      WARNING_LOG("WoPlay layout preview unavailable");
       return;
     }
-    auto rgba = image.ConvertToRGBA8(&error);
-    if (!rgba)
-      return;
-    preview.resize(size.x * size.y);
-    const u8* pixel = rgba->GetPixels();
-    for (auto& color : preview)
-    {
-      color = (u32(pixel[0]) << 16) | (u32(pixel[1]) << 8) | pixel[2];
-      pixel += 4;
-    }
-    frame.backdropRgb = preview.data();
-    frame.backdropWidth = size.x;
-    frame.backdropHeight = size.y;
+
+    texture->MakeReadyForSampling();
+    preview_view = menu.previewView;
+    const float width = static_cast<float>(texture->GetWidth());
+    const float height = static_cast<float>(texture->GetHeight());
+    menu.previewUV[0] = (rect.left + 0.5f) / width;
+    menu.previewUV[1] = (rect.top + 0.5f) / height;
+    menu.previewUV[2] = (rect.right - 0.5f) / width;
+    menu.previewUV[3] = (rect.bottom - 0.5f) / height;
   }
+
   Cheats::CodeInfoList codes;
   std::vector<WoMenuItem> cheats;
   std::vector<std::string> enabled;
@@ -477,7 +482,6 @@ struct Menu
     INFO_LOG("WoPlay menu draining game submissions");
     woplay_flush_core_logs();
     VideoThread::GetGPUBackend()->FlushRender();
-    gpu.WaitForGPUIdle();
     auto* swap = static_cast<VulkanSwapChain*>(gpu.GetMainSwapChain());
     if (!swap || !swap->GetWidth() || !swap->GetHeight() || swap->GetImageCount() < 2)
       return false;
@@ -504,6 +508,8 @@ struct Menu
     menu.present = [](void* owner, uint32_t, uint32_t, void (*draw)(VkCommandBuffer, void*), void* data) {
       return static_cast<Menu*>(owner)->Present(draw, data);
     };
+    PrepareLayoutPreview(menu);
+    gpu.WaitForGPUIdle();
     wo_vulkan_menu_setup(&menu);
     INFO_LOG("WoPlay menu game queue idle, initializing {}x{}, {} images, dynamic rendering {}",
              frame.renderWidth, frame.renderHeight, menu.imageCount, !menu.renderPass);
@@ -563,8 +569,12 @@ bool Pause()
       }
       while (!frame.action)
       {
-        if (frame.requestLayoutPreview && !menu.preview_attempted)
-          menu.CaptureLayoutPreview();
+        const bool first_preview = frame.requestLayoutPreview && !menu.preview_presented;
+        if (first_preview)
+        {
+          INFO_LOG("WoPlay PS1 layout preview begin");
+          woplay_flush_core_logs();
+        }
         if (!SwitchRunning())
           frame.action = WoExit;
         else if (!wo_vulkan_menu_frame(&frame))
@@ -572,10 +582,18 @@ bool Pause()
           ERROR_LOG("WoPlay menu presentation failed");
           frame.action = WoResume;
         }
+        else if (first_preview)
+        {
+          menu.preview_presented = true;
+          INFO_LOG("WoPlay PS1 layout preview texture={} presented=1", menu.preview_view ? 1 : 0);
+          woplay_flush_core_logs();
+        }
       }
       if (frame.action != WoCheat)
       {
         wo_glass_end();
+        if (menu.preview_view)
+          vkDestroyImageView(VulkanDevice::GetInstance().GetVulkanDevice(), menu.preview_view, nullptr);
         const WoVulkanMenu empty{};
         wo_vulkan_menu_setup(&empty);
         // EndPresent unbinds the game's VRAM targets. Even a plain Resume must

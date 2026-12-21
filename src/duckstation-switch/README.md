@@ -49,7 +49,9 @@ When launched by WoPlay, the Switch host boots directly into the game and submit
 
 The video thread flushes queued game draws, drains game work and uses the existing Vulkan device and swapchain for the menu. It waits for each menu submission before reusing or freeing the menu buffers. The SDK's single-screen backend runs inline on that thread. When the menu closes the video thread rebinds the VRAM target, read texture, viewport and scissor before the next game draw. Overlay-only edits skip core settings reload. Save previews come from DuckStation's embedded state screenshot, so opening the menu does not require a framebuffer readback.
 
-For a hardware pause failure, enable WoPlay file logging at Info or more verbose. Check the last pause request, game queue idle marker and first completed frame fence in `sdmc:/WoPlay/Fronter/logs/psx/duckstation.log` (or `.log.previous` after one restart). These distinguish failure before the handoff, during initialization and after the first frame. Keep the game and BIOS out of the report.
+The custom layout editor samples the paused Vulkan display texture directly. Its image view covers the active VRAM region via normalized coordinates and forces the PS1 mask bit opaque. The menu releases the descriptor after its last submission, then the host destroys the view before restoring the game targets.
+
+For a hardware pause failure, enable WoPlay file logging at Info or more verbose. Check the last pause request, game queue idle marker and first completed frame fence in `sdmc:/WoPlay/Fronter/logs/psx/duckstation.log` (or `.log.previous` after one restart). The first layout edit in a menu session logs `PS1 layout preview begin` and `texture=1 presented=1` on success. Keep the game and BIOS out of the report.
 
 By default the core mirrors VRAM in software for reliable save state readbacks. This can cost CPU time. On exit the host releases menu and game resources, then schedules the session return program with the original ID through libnx. WoPlay handles the HOME flag for desktop sessions. Testing the NRO directly in Eden does not exercise an hbmenu chainload.
 
