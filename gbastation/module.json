@@ -2,7 +2,7 @@
   "id": "duckstation",
   "name": "DuckStation",
   "nro": "duckstation.nro",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "storagePathsVersion": 1,
   "settings": "../../config/cores/duckstation/settings.json",
   "system_dir": "duckstation",
