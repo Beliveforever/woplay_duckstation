@@ -3,6 +3,7 @@
 #include "util/postprocessing.h"
 #include "core/cheats.h"
 #include "core/core.h"
+#include "core/memory_card_image.h"
 #include "core/settings.h"
 #include "core/system.h"
 #include "core/video_presenter.h"
@@ -117,6 +118,25 @@ static std::vector<std::string> Bindings(std::string_view value, bool second_pad
   return out;
 }
 
+static std::string FirstCardName()
+{
+  if (FileSystem::FileExists(Path::Combine(wo_save_dir(), "card1.mcd").c_str()))
+    return "card1.mcd";
+
+  // Older hosts used ROM-named or shared raw cards. Never write to a combined two-card image.
+  const std::string stem(Path::GetFileTitle(wo_rom()));
+  for (const auto& name : {stem + ".srm", std::string("save.srm"), stem + ".mcr", stem + ".mcd"})
+  {
+    const std::string path = Path::Combine(wo_save_dir(), name);
+    if (FileSystem::GetPathFileSize(path.c_str()) != MemoryCardImage::DATA_SIZE)
+      continue;
+    auto file = FileSystem::OpenManagedCFile(path.c_str(), "rb");
+    if (file && std::fgetc(file.get()) == 'M' && std::fgetc(file.get()) == 'C')
+      return name;
+  }
+  return "card1.mcd";
+}
+
 void Configure(SettingsInterface& si)
 {
   si.SetStringValue("GPU", "Renderer", "Vulkan");
@@ -130,7 +150,7 @@ void Configure(SettingsInterface& si)
   si.SetBoolValue("Main", "StartPaused", false);
   si.SetBoolValue("Main", "ApplyGameSettings", true);
   si.SetStringValue("MemoryCards", "Card1Type", "Shared");
-  si.SetStringValue("MemoryCards", "Card1Path", "card1.mcd");
+  si.SetStringValue("MemoryCards", "Card1Path", FirstCardName().c_str());
   for (u32 i = 0; const char* key = wo_option_key(i++);)
   {
     const std::string_view path = key;
