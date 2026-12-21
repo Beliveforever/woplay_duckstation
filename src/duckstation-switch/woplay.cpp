@@ -148,7 +148,7 @@ void Configure(SettingsInterface& si)
       {
         auto bindings = Bindings(value);
         if (path == "Hotkeys/OpenPauseMenu" && bindings.empty())
-          bindings = Bindings("StickL+StickR");
+          bindings = Bindings("ZL+ZR");
         si.SetStringList(section.c_str(), name, bindings);
       }
     }

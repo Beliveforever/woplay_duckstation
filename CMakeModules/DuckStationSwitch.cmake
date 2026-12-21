@@ -66,17 +66,18 @@ list(FILTER CORE EXCLUDE REGEX "/(cpu_recompiler_(arm32|x64|riscv64)|gpu_sw_rast
 set_source_files_properties("${NX}/woplay.cpp" PROPERTIES COMPILE_DEFINITIONS WOPLAY_SIMPLE_VULKAN)
 file(GLOB PLATFORM CONFIGURE_DEPENDS "${NX}/*.cpp")
 list(REMOVE_ITEM PLATFORM "${NX}/context.cpp")
-set(WOPLAY "${CMAKE_SOURCE_DIR}/../GBAStationEX" CACHE PATH "WoPlay source tree")
-set(WO_SDK "${CMAKE_BINARY_DIR}/woplay")
+set(WOPLAY "${CMAKE_SOURCE_DIR}/woplay-sdk")
+set(WO_SDK "${CMAKE_BINARY_DIR}/core-sdk")
 # Use the same reflection API as desktop Slang, linked statically on Horizon.
 add_library(nx-spirv-cross STATIC
   "${SPIRV}/spirv_cross.cpp" "${SPIRV}/spirv_parser.cpp" "${SPIRV}/spirv_cross_parsed_ir.cpp"
   "${SPIRV}/spirv_cfg.cpp" "${SPIRV}/spirv_cross_c.cpp" "${SPIRV}/spirv_glsl.cpp")
 target_compile_definitions(nx-spirv-cross PRIVATE SPIRV_CROSS_C_API_GLSL=1)
-set(TICO "${CMAKE_SOURCE_DIR}/../woplay-snes9x/tico")
-add_library(nx-slang-menu STATIC "${TICO}/TicoSlang.cpp" "${TICO}/deps/SPIRV-Reflect/spirv_reflect.c")
+set(TICO "${WOPLAY}/graphics/tico")
+set(REFLECT "${WOPLAY}/host/tico/deps/SPIRV-Reflect")
+add_library(nx-slang-menu STATIC "${TICO}/TicoSlang.cpp" "${REFLECT}/spirv_reflect.c")
 target_compile_definitions(nx-slang-menu PRIVATE DISABLE_LOGGING)
-target_include_directories(nx-slang-menu PRIVATE "${GLSLANG}" "${TICO}/deps/SPIRV-Reflect" "${TICO}/../libretro")
+target_include_directories(nx-slang-menu PRIVATE "${GLSLANG}" "${REFLECT}")
 add_library(nx-host STATIC "${NX}/effects.cc" "${NX}/horizon.c" "${NX}/logging.cc" "${WOPLAY}/modules/common/src/log.cpp")
 target_include_directories(nx-host PRIVATE "${WOPLAY}/modules/common/include"
   "${WOPLAY}/modules/emulation/include" "${WOPLAY}/third_party/json/single_include")
@@ -84,6 +85,9 @@ set_property(TARGET nx-host PROPERTY CXX_STANDARD 17)
 target_compile_definitions(nx-host PRIVATE WOPLAY_BUFFER_CORE_LOGS nlohmann=woplay_sdk_json)
 execute_process(COMMAND git rev-parse --short=10 HEAD WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
   OUTPUT_VARIABLE NX_REV OUTPUT_STRIP_TRAILING_WHITESPACE)
+file(READ "${CMAKE_SOURCE_DIR}/gbastation/module.json" NX_MANIFEST)
+string(JSON NX_VERSION GET "${NX_MANIFEST}" version)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/gbastation/module.json")
 configure_file("${NX}/version.cpp.in" "${CMAKE_BINARY_DIR}/version.cpp" @ONLY)
 set_source_files_properties("${NX}/woplay.cpp" "${NX}/host.cpp" "${NX}/state_slots.cpp" PROPERTIES INCLUDE_DIRECTORIES "${WOPLAY}/tools/cores/native")
 add_executable(duckstation-nx "${CMAKE_BINARY_DIR}/version.cpp" ${COMMON} ${CORE} ${UTIL} ${PLATFORM}
@@ -107,7 +111,7 @@ target_link_libraries(duckstation-nx PRIVATE -Wl,--start-group vixl fmt imgui ra
   "${GLSLANG_BUILD}/glslang/libglslang.a" "${GLSLANG_BUILD}/glslang/libglslang-default-resource-limits.a"
   -lfreetype harfbuzz bz2 png jpeg webp curl mbedtls mbedcrypto mbedx509
   zstd z nx m -Wl,--end-group)
-nx_generate_nacp(duckstation.nacp NAME "DuckStation" AUTHOR "DuckStation" VERSION "0.0.7")
+nx_generate_nacp(duckstation.nacp NAME "DuckStation" AUTHOR "DuckStation" VERSION "${NX_VERSION}")
 set(NX_ROMFS "${CMAKE_BINARY_DIR}/romfs")
 file(GLOB_RECURSE assets CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/data" "data/*")
 foreach(asset IN LISTS assets)

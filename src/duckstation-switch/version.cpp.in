@@ -1,6 +1,6 @@
 #include "scmversion/scmversion.h"
 const char* g_scm_hash_str = "@NX_REV@";
 const char* g_scm_branch_str = "switch-local";
-const char* g_scm_tag_str = "0.0.7-@NX_REV@";
+const char* g_scm_tag_str = "@NX_VERSION@-@NX_REV@";
 const char* g_scm_date_str = __DATE__;
-const char* g_scm_version_str = "0.0.7";
+const char* g_scm_version_str = "@NX_VERSION@";

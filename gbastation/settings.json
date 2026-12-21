@@ -405,7 +405,7 @@
               "key": "Hotkeys/OpenPauseMenu",
               "label": "暂停菜单",
               "type": "binding",
-              "default": "StickL+StickR"
+              "default": "ZL+ZR"
             },
             {
               "key": "Hotkeys/FastForward",

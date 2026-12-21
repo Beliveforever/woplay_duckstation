@@ -61,12 +61,14 @@ with zipfile.ZipFile(sys.argv[1]) as db:
     mv "$deps/$db.zip.part" "$deps/$db.zip"
   fi
 done
-sdk=build-nx/woplay
-cmake -S ../GBAStationEX/tools/cores/native -B "$sdk" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" \
-  -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DWOPLAY_SIMPLE_VULKAN=ON
+sdk=build-nx/core-sdk
+cmake -S woplay-sdk/tools/cores/native -B "$sdk" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DWOPLAY_SIMPLE_VULKAN=ON -DWOPLAY_MESA="$(cd "$mesa" && pwd)"
 cmake --build "$sdk" --target woplay_native woplay_vulkan_menu_bundle -j "${JOBS:-6}"
 cmake -S . -B build-nx -DMESA_SDK="$(cd "$mesa" && pwd)" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" \
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=Release "$@"
 cmake --build build-nx --target duckstation-nx_nro -j "${JOBS:-6}"
-sha256sum build-nx/duckstation.nro
+version=$("${python[@]}" -c 'import json;print(json.load(open("gbastation/module.json"))["version"])')
+"${python[@]}" -B woplay-sdk/tools/cores/native/package.py . switch build-nx/duckstation.nro "build-nx/duckstation-switch-$version.zip"
+sha256sum build-nx/duckstation.nro "build-nx/duckstation-switch-$version.zip"
 
