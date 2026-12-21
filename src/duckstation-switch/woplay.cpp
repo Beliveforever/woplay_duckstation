@@ -84,7 +84,7 @@ void RequestPause(Action action)
 
 bool PauseRequested() { return std::exchange(requested, false); }
 
-static std::vector<std::string> Bindings(std::string_view value)
+static std::vector<std::string> Bindings(std::string_view value, bool second_pad = false)
 {
   static const std::map<std::string_view, std::string_view> keys = {
     {"A","B"},{"B","A"},{"X","Y"},{"Y","X"},{"L","LeftShoulder"},{"R","RightShoulder"},
@@ -108,7 +108,7 @@ static std::vector<std::string> Bindings(std::string_view value)
       }
       if (!chord.empty())
         chord += " & ";
-      chord += "SDL-0/";
+      chord += second_pad ? "SDL-1/" : "SDL-0/";
       chord += it->second;
     }
     if (!chord.empty())
@@ -137,16 +137,17 @@ void Configure(SettingsInterface& si)
     const auto slash = path.find('/');
     if (slash == path.npos)
       continue;
-    const std::string section(path.substr(0, slash));
+    const bool second_pad = path.starts_with("p2_Pad1/");
+    const std::string section(second_pad ? "Pad2" : path.substr(0, slash));
     const char* name = key + slash + 1;
     const char* value = wo_option(key, "");
-    if (section == "Pad1" || section == "Hotkeys")
+    if (section == "Pad1" || section == "Pad2" || section == "Hotkeys")
     {
-      if (path == "Pad1/Type")
-        si.SetStringValue("Pad1", "Type", value);
+      if (std::string_view(name) == "Type")
+        si.SetStringValue(section.c_str(), "Type", value);
       else
       {
-        auto bindings = Bindings(value);
+        auto bindings = Bindings(value, second_pad);
         if (path == "Hotkeys/OpenPauseMenu" && bindings.empty())
           bindings = Bindings("ZL+ZR");
         si.SetStringList(section.c_str(), name, bindings);

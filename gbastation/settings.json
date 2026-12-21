@@ -612,10 +612,30 @@
             },
             {
               "key": "Pad1/Type",
-              "label": "手柄类型",
+              "label": "1P 手柄类型",
               "type": "enum",
               "default": "AnalogController",
               "choices": [
+                {
+                  "value": "AnalogController",
+                  "label": "DualShock"
+                },
+                {
+                  "value": "DigitalController",
+                  "label": "数字手柄"
+                }
+              ]
+            },
+            {
+              "key": "Pad2/Type",
+              "label": "2P 手柄类型",
+              "type": "enum",
+              "default": "None",
+              "choices": [
+                {
+                  "value": "None",
+                  "label": "未连接"
+                },
                 {
                   "value": "AnalogController",
                   "label": "DualShock"
