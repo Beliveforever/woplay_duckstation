@@ -33,6 +33,11 @@ static unsigned DiscNumber(const std::string& media, unsigned subimage)
   return 0;
 }
 
+unsigned CurrentDiscNumber()
+{
+  return CDROM::HasMedia() ? DiscNumber(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage()) : 0;
+}
+
 StateSlots::Row StateSlots::MakeRow(Group g, int n) const
 {
   Row row;
@@ -213,7 +218,7 @@ bool StateSlots::Save(Group g, int n, Image* preview)
     FileSystem::DeleteFile(row.preview.c_str());
     WARNING_LOG("State preview: {}", error.GetDescription());
   }
-  INFO_LOG("Saved WoPlay {} frame {} disc {}", row.key, System::GetFrameNumber(), CDROM::HasMedia() ? DiscNumber(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage()) : 0);
+  INFO_LOG("Saved WoPlay {} frame {} disc {}", row.key, System::GetFrameNumber(), CurrentDiscNumber());
   return indexed;
 }
 
@@ -232,12 +237,16 @@ bool StateSlots::Load(Group g, int n)
     return false;
   const auto& row = rows[g][n-1];
   Error error;
+  const unsigned previous = CurrentDiscNumber();
   if (!System::LoadState(row.path.c_str(), &error, true, true).value_or(false))
   {
     ERROR_LOG("Load {} failed: {}", row.key, error.GetDescription());
     return false;
   }
-  INFO_LOG("Loaded WoPlay {} frame {} disc {}", row.key, System::GetFrameNumber(), CDROM::HasMedia() ? DiscNumber(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage()) : 0);
+  const unsigned disc = CurrentDiscNumber();
+  if (disc && disc != previous)
+    RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
+  INFO_LOG("Loaded WoPlay {} frame {} disc {} -> {}", row.key, System::GetFrameNumber(), previous, disc);
   return true;
 }
 } // namespace WoPlay

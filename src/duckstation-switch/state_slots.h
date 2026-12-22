@@ -8,6 +8,8 @@
 
 class Image;
 namespace WoPlay {
+unsigned CurrentDiscNumber();
+
 class StateSlots final : public WoStateMenu
 {
 public:

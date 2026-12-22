@@ -967,7 +967,7 @@ bool CDROM::CanReadMedia()
 }
 
 bool CDROM::InsertMedia(std::unique_ptr<CDImage>& media, DiscRegion region, std::string_view serial,
-                        std::string_view title, std::string_view save_title, Error* error)
+                        std::string_view title, std::string_view save_title, Error* error, bool restoring_state)
 {
   // Load SBI/LSD first.
   std::unique_ptr<CDROMSubQReplacement> subq;
@@ -977,7 +977,8 @@ bool CDROM::InsertMedia(std::unique_ptr<CDImage>& media, DiscRegion region, std:
     return false;
   }
 
-  if (CanReadMedia())
+  // DoState restores the drive, interrupts and pending reads. A synthetic lid event belongs only to a live swap.
+  if (!restoring_state && CanReadMedia())
     RemoveMedia(true);
 
   INFO_LOG("Inserting new media, disc region: {}, console region: {}", Settings::GetDiscRegionName(region),
@@ -986,11 +987,12 @@ bool CDROM::InsertMedia(std::unique_ptr<CDImage>& media, DiscRegion region, std:
   s_state.subq_replacement = std::move(subq);
   s_state.disc_region = region;
   CDROMAsyncReader::SetMedia(std::move(media));
-  SetHoldPosition(0, 0);
-
-  // motor automatically spins up
-  if (s_state.drive_state != DriveState::ShellOpening && !(s_state.manual_lid_control & MANUAL_LID_CONTROL_OPEN))
-    StartMotor();
+  if (!restoring_state)
+  {
+    SetHoldPosition(0, 0);
+    if (s_state.drive_state != DriveState::ShellOpening && !(s_state.manual_lid_control & MANUAL_LID_CONTROL_OPEN))
+      StartMotor();
+  }
 
   s_state.file_map.clear();
   s_state.file_map_created = false;

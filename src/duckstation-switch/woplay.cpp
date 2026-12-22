@@ -309,6 +309,11 @@ bool Transfer(StateSlots& slots, WoStateMenu::Group group, int n, bool save, Ima
     return false;
   }
   std::string message = fmt::format("{}{}  ·  档位 {}", save ? "已保存" : "已读取", label, n);
+  if (!save && HasMultipleDiscs())
+  {
+    if (const unsigned disc = CurrentDiscNumber())
+      message += fmt::format("  ·  光盘 {}", disc);
+  }
   if (!save && System::CanUndoLoadState() && std::string_view(wo_option("undo_load_state", "true")) == "true")
   {
     first_press = {};
@@ -655,8 +660,12 @@ bool Pause()
     {
       if (System::CanUndoLoadState())
       {
+        const unsigned previous = CurrentDiscNumber();
         System::UndoLoadState();
-        INFO_LOG("WoPlay undo load frame {}", System::GetFrameNumber());
+        const unsigned disc = CurrentDiscNumber();
+        if (disc && disc != previous)
+          StateSlots(wo_state_dir()).RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
+        INFO_LOG("WoPlay undo load frame {} disc {} -> {}", System::GetFrameNumber(), previous, disc);
       }
     }
     else
@@ -814,7 +823,8 @@ bool Pause()
     VideoPresenter::ReloadWoPlayDisplay(core_changed);
     INFO_LOG("WoPlay display ready for resume");
   }
-  if (frame.action == WoDisc && static_cast<unsigned>(frame.index) < menu.discs.size())
+  bool restart = frame.action == WoReset || frame.action == WoRestart;
+  if ((frame.action == WoDisc || frame.action == WoDiscRestart) && static_cast<unsigned>(frame.index) < menu.discs.size())
   {
     const std::string path = menu.subimages ? CDROM::GetMediaPath() : wo_disc_path(frame.index);
     const bool ok = System::InsertMedia(path.c_str(), menu.subimages ? frame.index : 0);
@@ -822,7 +832,8 @@ bool Pause()
                              ok ? fmt::format("已切换至光盘 {}", frame.index + 1) : "换碟失败，请检查光盘文件");
     if (ok)
       menu.slots.RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
-    INFO_LOG("WoPlay disc {} inserted={}", frame.index + 1, ok);
+    restart = ok && frame.action == WoDiscRestart;
+    INFO_LOG("WoPlay disc {} inserted={} restart={}", frame.index + 1, ok, restart);
   }
   if (frame.action == WoSave || frame.action == WoLoad)
     Transfer(menu.slots, menu.slots.selected, frame.index, frame.action == WoSave, preview.IsValid() ? &preview : nullptr);
@@ -830,7 +841,7 @@ bool Pause()
   System::PauseSystem(false);
   INFO_LOG("WoPlay game resumed");
   woplay_flush_core_logs();
-  if (frame.action == WoReset || frame.action == WoRestart)
+  if (restart)
     System::ResetSystem();
   wo_game_frame(1);
   return true;

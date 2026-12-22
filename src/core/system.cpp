@@ -9,6 +9,7 @@
 #include "bios.h"
 #include "bus.h"
 #include "cdrom.h"
+#include "cdrom_async_reader.h"
 #include "cheats.h"
 #include "controller.h"
 #include "core.h"
@@ -218,7 +219,7 @@ static bool UpdateGameSettingsLayer(std::unique_lock<Threading::Mutex> lock);
 static void UpdateInputSettingsLayer(std::string input_profile_name, std::unique_lock<Threading::Mutex> lock);
 static void UpdateRunningGame(const std::string& path, CDImage* image, bool booting);
 static bool CheckForRequiredSubQ(Error* error);
-static bool ChangeMedia(const std::string& path, u32 subimage_index, Error* error);
+static bool ChangeMedia(const std::string& path, u32 subimage_index, Error* error, bool restoring_state = false);
 static bool SwitchDiscFromSet(s32 direction, bool show_osd_message);
 static std::string_view GetCurrentGameSaveTitle();
 
@@ -3480,7 +3481,22 @@ bool System::LoadStateFromBuffer(const SaveStateBuffer& buffer, Error* error, bo
 {
   Assert(IsValid());
 
-  u32 media_subimage_index = (buffer.version >= 51) ? buffer.media_subimage_index : 0;
+#ifdef __SWITCH__
+  const bool restore_disc = WoPlay::Active() && WoPlay::HasMultipleDiscs();
+  // The WoPlay menu resumes as soon as the load completes. Present the first normal frame
+  // instead of submitting a paused frame while restoring the drive and GPU together.
+  if (restore_disc)
+    update_display = false;
+  if (restore_disc && buffer.media_path.empty())
+  {
+    Error::SetStringView(error, "Missing disc path in multi-disc save state.");
+    Host::AddKeyedOSDMessage(OSDMessageType::Error, "WoPlayStateDisc", "即时存档没有记录光盘路径");
+    return false;
+  }
+#else
+  constexpr bool restore_disc = false;
+#endif
+  const u32 media_subimage_index = (buffer.version >= 51) ? buffer.media_subimage_index : 0;
   if (!buffer.media_path.empty())
   {
     if (CDROM::HasMedia() && CDROM::GetMediaPath() == buffer.media_path &&
@@ -3492,10 +3508,10 @@ bool System::LoadStateFromBuffer(const SaveStateBuffer& buffer, Error* error, bo
     {
       // needs new image, or a different subimage
       Error local_error;
-      if (!ChangeMedia(buffer.media_path, media_subimage_index, error ? error : &local_error))
+      if (!ChangeMedia(buffer.media_path, media_subimage_index, error ? error : &local_error, restore_disc))
       {
 #ifdef __SWITCH__
-        if (WoPlay::Active() && WoPlay::HasMultipleDiscs())
+        if (restore_disc)
         {
           Host::AddKeyedOSDMessage(OSDMessageType::Error, "WoPlayStateDisc",
                                    fmt::format("无法读取存档所需的光盘  ·  {}", Path::GetFileName(buffer.media_path)));
@@ -4729,25 +4745,44 @@ bool System::DumpSPURAM(std::string path, Error* error)
   return FileSystem::WriteAtomicRenamedFile(std::move(path), SPU::GetRAM(), error);
 }
 
-bool System::ChangeMedia(const std::string& path, u32 subimage_index, Error* error)
+bool System::ChangeMedia(const std::string& path, u32 subimage_index, Error* error, bool restoring_state)
 {
   // If it's the same multi-disc image, pull it out of the drive and switch in-place instead of opening it again.
-  const bool reuse_image = (CDROM::HasMedia() && CDROM::GetMedia()->HasSubImages() && CDROM::GetMediaPath() == path);
+  // When restoring a state, prepare the requested disc before touching the live drive.
+  const bool reuse_image = !restoring_state && CDROM::HasMedia() && CDROM::GetMedia()->HasSubImages() &&
+                           CDROM::GetMediaPath() == path;
   const u32 prev_subimage_index = reuse_image ? CDROM::GetCurrentSubImage() : 0;
   std::unique_ptr<CDImage> image =
     reuse_image ? CDROM::RemoveMedia(true) : CDImage::Open(path.c_str(), g_settings.cdrom_load_image_patches, error);
   if (!image)
     return false;
 
+  if (restoring_state && subimage_index != 0 && subimage_index >= image->GetSubImageCount())
+  {
+    Error::SetStringFmt(error, "Disc {} is unavailable in '{}'.", subimage_index + 1, Path::GetFileName(path));
+    return false;
+  }
+
   // Freshly-opened images are already at the first subimage.
   bool okay = (!image->HasSubImages() || image->GetCurrentSubImage() == subimage_index ||
                image->SwitchSubImage(subimage_index, error));
+  if (okay && restoring_state && (image->GetPath() != path || image->GetCurrentSubImage() != subimage_index))
+  {
+    Error::SetStringView(error, "Save state disc does not match the opened image.");
+    return false;
+  }
   if (okay)
   {
     const DiscRegion region = GameList::GetCustomRegionForPath(path).value_or(GetRegionForImage(image.get()));
     UpdateRunningGame(path, image.get(), false);
     okay = CDROM::InsertMedia(image, region, s_state.running_game_serial, s_state.running_game_title,
-                              GetCurrentGameSaveTitle(), error);
+                              GetCurrentGameSaveTitle(), error, restoring_state);
+    if (!okay && restoring_state && CDROM::HasMedia())
+    {
+      auto previous = CDROMAsyncReader::RemoveMedia();
+      UpdateRunningGame(previous->GetPath(), previous.get(), false);
+      CDROMAsyncReader::SetMedia(std::move(previous));
+    }
   }
 
   if (!okay)
