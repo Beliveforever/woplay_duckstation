@@ -173,7 +173,8 @@ void Configure(SettingsInterface& si)
   si.SetStringValue("BIOS", "SearchDirectory", wo_system_dir());
   si.SetStringValue("MemoryCards", "Directory", wo_save_dir());
   si.SetStringValue("Folders", "SaveStates", wo_state_dir());
-  si.SetStringValue("Folders", "GameSettings", wo_state_dir());
+  si.SetStringValue("Folders", "GameSettings", wo_game_settings_dir());
+  si.SetStringValue("Folders", "Screenshots", wo_screenshot_dir());
   si.SetStringValue("Folders", "Cheats", wo_cheat_dir());
   si.SetStringValue("Audio", "Backend", "SDL");
   si.SetBoolValue("Main", "SaveStateOnExit", false);

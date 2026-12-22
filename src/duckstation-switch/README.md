@@ -28,7 +28,7 @@ The following CMake path options default to existing checkouts relative to this 
 
 The build creates `build-nx/duckstation-switch-1.0.6.zip` and `build-nx/duckstation.nro`. Use the ZIP for WoPlay. The core requires a client with storage paths v1.
 
-Install the complete module package through WoPlay. It includes settings, translations, menu assets and the NRO. Put your PS1 BIOS in `sdmc:/WoPlay/bios/duckstation/`. If this directory is missing or empty, the module uses an existing `sdmc:/WoPlay/system/duckstation/` directory. Launch WoPlay with full application memory and select DuckStation for a PlayStation game. WoPlay supplies the game path, profile, memory card directory and the directory for save states. Press ZL + ZR for the shared pause menu. A confirms and B goes back.
+Install the complete module package through WoPlay. It includes settings, translations, menu assets and the NRO. Put your PS1 BIOS in `sdmc:/WoPlay/bios/ps1/`. Existing BIOS files are imported without overwriting local files. Launch WoPlay with full application memory and select DuckStation for a PlayStation game. WoPlay supplies the game path, profile, memory card directory and the directory for save states. Press ZL + ZR for the shared pause menu. A confirms and B goes back.
 
 ### WoPlay save locations
 
@@ -36,7 +36,10 @@ With Switch user storage initialized by the frontend, the default paths are rela
 
 | Content | Default location |
 | --- | --- |
-| PS1 memory card | `saves/<profileId>/psx/<game-directory>/card1.mcd` |
+| PS1 memory card | `saves/<profileId>/ps1/<game-directory>/card1.mcd` |
+| PS1 cheats | `cheats/ps1/` |
+| PS1 screenshots | `screenshots/<profileId>/ps1/<game-directory>/` |
+| Per-player game settings | `config/cores/duckstation/gamesconfig/<profileId>/<uuid>/<serial>.ini` |
 | DuckStation save states | `states/<profileId>/duckstation/<game-directory>/` |
 
 The card is written when the game first changes it. An existing `card1.mcd` takes precedence. Otherwise the module can use an existing 128 KiB raw PS1 card with an MC header in place (`<rom>.srm`, `save.srm`, `<rom>.mcr`, `<rom>.mcd`, in that order). Multi-card images and libretro snapshots are left untouched. The state directory contains `slot-N.sav`, `auto-N.sav`, `cycle-N.sav`, matching PNG previews and `slots.ini`. The frontend determines the game directory. New libraries use a filename stem with an identifier or hash. Older libraries can retain a different mapping, and imported saves can point to an external directory. Use the game's file locations in WoPlay to check the actual paths. Without a user storage binding, the SDK can fall back to profile-local directories under `userdata/profiles/`.
@@ -51,7 +54,7 @@ The video thread flushes queued game draws, drains game work and uses the existi
 
 The custom layout editor samples the paused Vulkan display texture directly. Its image view covers the active VRAM region via normalized coordinates and forces the PS1 mask bit opaque. The menu releases the descriptor after its last submission, then the host destroys the view before restoring the game targets.
 
-For a hardware pause failure, enable WoPlay file logging at Info or more verbose. Check the last pause request, game queue idle marker and first completed frame fence in `sdmc:/WoPlay/Fronter/logs/psx/duckstation.log` (or `.log.previous` after one restart). The first layout edit in a menu session logs `PS1 layout preview begin` and `texture=1 presented=1` on success. Keep the game and BIOS out of the report.
+For a hardware pause failure, enable WoPlay file logging at Info or more verbose. Check the last pause request, game queue idle marker and first completed frame fence in `sdmc:/WoPlay/Fronter/logs/ps1/duckstation.log` (or `.log.previous` after one restart). The first layout edit in a menu session logs `PS1 layout preview begin` and `texture=1 presented=1` on success. Keep the game and BIOS out of the report.
 
 By default the core mirrors VRAM in software for reliable save state readbacks. This can cost CPU time. On exit the host releases menu and game resources, then schedules the session return program with the original ID through libnx. WoPlay handles the HOME flag for desktop sessions. Testing the NRO directly in Eden does not exercise an hbmenu chainload.
 
@@ -61,7 +64,7 @@ WoPlay shows the configured pause chord at startup (default ZL + ZR). Show FPS u
 
 Choose Custom under Display > Aspect ratio and open the layout editor. Drag the game or its handles, or use the position and size controls. Confirm saves a normalized frame for this game. Cancel discards the draft. Selecting a standard aspect ratio keeps the saved custom frame for next time. The preview captures one paused image only when opening the editor. It does not resize the bezel or change save-state thumbnails.
 
-In the Display page, use L/R to open the Overlay and Shader tabs. Local overlay files go in `sdmc:/WoPlay/overlays/psx/`. A transparent PNG can frame the game above or below its viewport. The shader browser starts at `sdmc:/WoPlay/shaders/retroarch-slang/`. Keep a preset's referenced sources, include files and textures together with the `.slangp` file. Direct `.slang` files work as single-pass stages. The menu also supports stacked layers, parameter overrides and a built-in texture filter mode. DuckStation processes the game image before blending the overlay.
+In the Display page, use L/R to open the Overlay and Shader tabs. Local overlay files go in `sdmc:/WoPlay/overlays/ps1/`. A transparent PNG can frame the game above or below its viewport. The shader browser starts at `sdmc:/WoPlay/shaders/retroarch-slang/`. Keep a preset's referenced sources, include files and textures together with the `.slangp` file. Direct `.slang` files work as single-pass stages. The menu also supports stacked layers, parameter overrides and a built-in texture filter mode. DuckStation processes the game image before blending the overlay.
 
 The Controls page uses the shared controller diagram. Select a button and press A to edit, or X for quick binding. Set the 2P controller type under emulation settings to enable the second port. L/R switches between player pages. The diagram includes both sticks. Move right for shortcuts. Existing `Pad1/` and `Hotkeys/` bindings remain in use.
 
@@ -69,7 +72,7 @@ The Controls page uses the shared controller diagram. Select a button and press 
 
 Copy `build-nx/duckstation.nro` to `sdmc:/switch/duckstation/duckstation.nro`. Launch through hbmenu with full application memory. Supply your own BIOS under `sdmc:/switch/duckstation/bios/` and disc images under `sdmc:/switch/duckstation/games/`. The first controller is configured automatically. Press both stick buttons to pause. By default Switch B selects and Switch A cancels.
 
-Settings, memory cards and save states live under `sdmc:/switch/duckstation/`. Logging follows the WoPlay advanced.logging settings. The log is `sdmc:/WoPlay/Fronter/logs/psx/duckstation.log`.
+Settings, memory cards and save states live under `sdmc:/switch/duckstation/`. Logging follows the WoPlay advanced.logging settings. The log is `sdmc:/WoPlay/Fronter/logs/ps1/duckstation.log`.
 
 First launch migrates the 0.0.1 interpreter and OpenGL defaults to Recompiler and Vulkan. The Switch/VulkanJITDefaults key prevents repeating the migration. ARM64 JIT uses a 48 MiB libnx CodeMemory allocation with separate writable and executable mappings. RAM blocks check guest code on entry with fastmem disabled. If CodeMemory is unavailable, the log reports fallback to the interpreter for that run.
 

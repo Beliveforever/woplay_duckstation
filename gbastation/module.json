@@ -1,5 +1,6 @@
 {
   "id": "duckstation",
+  "biosBySystem": true,
   "name": "DuckStation",
   "nro": "duckstation.nro",
   "version": "1.0.6",
@@ -24,7 +25,7 @@
   ],
   "systems": [
     {
-      "slug": "psx",
+      "slug": "ps1",
       "title": "PlayStation",
       "short_title": "PS1",
       "extensions": [

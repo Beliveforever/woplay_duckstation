@@ -7,7 +7,7 @@ int OpenWoPlaySession()
   try
   {
     auto session = gbastation::emulation::readSession("sdmc:/WoPlay/launch/session.bin");
-    if (session.request.at("host").at("core") != "duckstation" || session.request.at("platform") != "psx")
+    if (session.request.at("host").at("core") != "duckstation" || (session.request.at("platform") != "ps1" && session.request.at("platform") != "psx"))
       return 0;
   }
   catch (const std::exception&)
@@ -27,6 +27,6 @@ int StartCoreLog(bool session)
         return i;
     return -1;
   }
-  const auto settings = emulation::startCoreLogging("sdmc:/WoPlay", "psx", "duckstation");
+  const auto settings = emulation::startCoreLogging("sdmc:/WoPlay", "ps1", "duckstation");
   return settings.enabled ? static_cast<int>(settings.level) : -1;
 }
