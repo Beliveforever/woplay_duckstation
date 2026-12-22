@@ -3752,7 +3752,7 @@ bool System::ReadAndDecompressStateData(std::FILE* fp, std::span<u8> dst, u32 fi
 }
 
 bool System::SaveState(std::string path, Error* error, bool backup_existing_save, bool ignore_memcard_busy,
-                       MoveOnlyFunction<void(bool, const Error& error)> completion_callback)
+                       MoveOnlyFunction<void(bool, const Error& error)> completion_callback, Image* preview)
 {
   if (!IsValid() || IsReplayingGPUDump())
   {
@@ -3768,7 +3768,9 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
   Timer save_timer;
 
   SaveStateBuffer buffer;
-  if (!SaveStateToBuffer(&buffer, error, 256))
+  if (preview)
+    buffer.screenshot = std::move(*preview);
+  if (!SaveStateToBuffer(&buffer, error, preview ? 0 : 256))
     return false;
 
   VERBOSE_LOG("Preparing state save took {:.2f} msec", save_timer.GetTimeMilliseconds());

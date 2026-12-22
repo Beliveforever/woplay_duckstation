@@ -6,6 +6,7 @@
 #include <array>
 #include <vector>
 
+class Image;
 namespace WoPlay {
 class StateSlots final : public WoStateMenu
 {
@@ -17,7 +18,7 @@ public:
   void expand(Group g) override;
   void erase(Group g, int n) override;
   int Pick(Group g, bool writing) const;
-  bool Save(Group g, int n);
+  bool Save(Group g, int n, Image* preview = nullptr);
   bool Load(Group g, int n);
 
 private:

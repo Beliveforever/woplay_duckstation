@@ -242,12 +242,16 @@ void Host::OnSystemStarted(const std::string& disc_path, const std::string& game
   INFO_LOG("Game Name: {}", game_name);
 }
 
+extern "C" void woplay_flush_core_logs();
+extern "C" void SwitchReportHeap();
 void Host::OnSystemStopping()
 {
   if (WoPlay::Active())
   {
     ui_started = false;
     WoPlay::ShutdownMenu();
+    INFO_LOG("WoPlay menu stopped, shutting down GPU");
+    woplay_flush_core_logs();
   }
 }
 
@@ -669,6 +673,8 @@ static bool RunDuckStation(int argc, char** argv, Error* error)
     if (!direct)
       VideoThread::StopFullscreenUI();
   }
+  INFO_LOG("WoPlay system stopped, shutting down video thread");
+  woplay_flush_core_logs();
   Core::CoreThreadShutdown();
   if (!WoPlay::Active())
     SaveSettings();
@@ -714,6 +720,8 @@ int main(int argc, char** argv)
   INFO_LOG("Switch host shutdown complete.");
   if (WoPlay::Active())
   {
+    SwitchReportHeap();
+    woplay_flush_core_logs();
     INFO_LOG("WoPlay return arguments: {}", wo_return_arguments());
     wo_finish(ok ? nullptr : error.GetDescription().c_str());
   }

@@ -146,7 +146,7 @@ int StateSlots::Pick(Group g, bool writing) const
   return best;
 }
 
-bool StateSlots::Save(Group g, int n)
+bool StateSlots::Save(Group g, int n, Image* preview)
 {
   if (!writable || n < 1 || n > capacity(g))
     return false;
@@ -158,7 +158,7 @@ bool StateSlots::Save(Group g, int n)
         if (!ok)
           ERROR_LOG("Saving WoPlay state: {}", err.GetDescription());
         done.set_value(ok);
-      }) || !result.get())
+      }, preview) || !result.get())
   {
     ERROR_LOG("Failed to save {}: {}", row.key, error.GetDescription());
     return false;

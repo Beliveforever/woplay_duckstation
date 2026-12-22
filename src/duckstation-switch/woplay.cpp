@@ -510,7 +510,11 @@ struct Menu
     }
     frame.renderWidth = swap->GetWidth();
     frame.renderHeight = swap->GetHeight();
-    menu.wait = [](void*) { VulkanDevice::GetInstance().WaitForGPUIdle(); };
+    menu.wait = [](void*) {
+      VulkanDevice::GetInstance().WaitForGPUIdle();
+      INFO_LOG("WoPlay menu queue idle, releasing resources");
+      woplay_flush_core_logs();
+    };
     menu.present = [](void* owner, uint32_t, uint32_t, void (*draw)(VkCommandBuffer, void*), void* data) {
       return static_cast<Menu*>(owner)->Present(draw, data);
     };
@@ -552,6 +556,22 @@ bool Pause()
     return true;
   }
   INFO_LOG("Opening WoPlay pause menu");
+  // Capture the paused game while its render targets are still bound. The exit
+  // path must not read the swap chain after destroying the menu's descriptors.
+  Image preview;
+  if (std::string_view(wo_option("save_on_exit", "true")) == "true")
+  {
+    Error error;
+    if (GPUBackend::RenderScreenshotToBuffer(256, 256, false, true, &preview, &error))
+    {
+      if (preview.GetFormat() != ImageFormat::RGBA8)
+        preview = preview.ConvertToRGBA8(&error).value_or(Image{});
+    }
+    else
+      WARNING_LOG("WoPlay preview: {}", error.GetDescription());
+    INFO_LOG("WoPlay paused preview ready={}", preview.IsValid());
+    woplay_flush_core_logs();
+  }
   const auto previous_options = CoreOptions();
   Menu menu;
   menu.Prepare();
@@ -597,6 +617,11 @@ bool Pause()
       }
       if (frame.action != WoCheat)
       {
+        if (frame.action == WoExit)
+        {
+          INFO_LOG("WoPlay exit draining menu GPU queue");
+          woplay_flush_core_logs();
+        }
         wo_glass_end();
         if (menu.preview_view)
           vkDestroyImageView(VulkanDevice::GetInstance().GetVulkanDevice(), menu.preview_view, nullptr);
@@ -613,6 +638,22 @@ bool Pause()
       break;
     menu.Toggle(frame.index);
   }
+  if (frame.action == WoExit)
+  {
+    if (std::string_view(wo_option("save_on_exit", "true")) != "true")
+      return false;
+
+    const int slot = menu.slots.Pick(WoStateMenu::Auto, true);
+    INFO_LOG("WoPlay exit saving auto-{}", slot);
+    woplay_flush_core_logs();
+    const bool saved = menu.slots.Save(WoStateMenu::Auto, slot, &preview);
+    INFO_LOG("WoPlay exit saved={}", saved);
+    woplay_flush_core_logs();
+    if (saved || !SwitchRunning())
+      return false;
+    Host::AddKeyedOSDMessage(OSDMessageType::Error, "WoPlaySlot", "自动存档失败，已返回游戏");
+    frame.action = WoResume;
+  }
   // The menu reads libnx while the game polls SDL. Consume presses sampled
   // during the menu, keeping releases and device changes in the SDL queue.
   SDL_PumpEvents();
@@ -623,14 +664,6 @@ bool Pause()
       return event->gaxis.value == 0;
     return true;
   }, nullptr);
-  if (frame.action == WoExit)
-  {
-    if (std::string_view(wo_option("save_on_exit", "true")) == "true" &&
-        !Transfer(menu.slots, WoStateMenu::Auto, menu.slots.Pick(WoStateMenu::Auto, true), true) && SwitchRunning())
-      frame.action = WoResume;
-    else
-      return false;
-  }
   // Applying video or rewind settings can invalidate the selected snapshot.
   if (frame.action == WoRewind && static_cast<unsigned>(frame.index) < System::GetAvailableRewindSlots())
   {
