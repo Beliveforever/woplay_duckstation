@@ -16,6 +16,8 @@ void ShutdownMenu();
 void SetBIOS(std::string name);
 void MissingBIOS();
 void ShowBIOS();
+std::string StateMedia(const char* path, unsigned& subimage);
+bool HasMultipleDiscs();
 bool SwitchDisc(int direction, bool notify);
 void SelectBootDisc(std::string& path, unsigned& subimage);
 }

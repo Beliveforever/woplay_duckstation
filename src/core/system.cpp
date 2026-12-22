@@ -228,7 +228,7 @@ static void UpdateMemoryCards();
 static std::string GetMemoryCardPathForSlot(u32 slot, MemoryCardType type);
 static void UpdateMultitaps();
 
-static std::string GetBootPathFromSaveState(const char* path);
+static std::string GetBootPathFromSaveState(const char* path, u32* subimage = nullptr);
 static bool SaveUndoLoadState();
 static void UpdateMemorySaveStateSettings(bool recycle_textures);
 static size_t GetMaxGPUMemoryStateSize();
@@ -3408,12 +3408,21 @@ size_t System::GetMaxSaveStateSize(bool memory_state, bool is_rollback)
   return size;
 }
 
-std::string System::GetBootPathFromSaveState(const char* path)
+#ifdef __SWITCH__
+std::string WoPlay::StateMedia(const char* path, unsigned& subimage)
+{
+  return System::GetBootPathFromSaveState(path, &subimage);
+}
+#endif
+
+std::string System::GetBootPathFromSaveState(const char* path, u32* subimage)
 {
   SaveStateBuffer buffer;
   auto fp = FileSystem::OpenManagedCFile(path, "rb", nullptr);
-  if (fp)
-    LoadStateBufferFromFile(&buffer, fp.get(), nullptr, false, true, false, false);
+  if (!fp || !LoadStateBufferFromFile(&buffer, fp.get(), nullptr, false, true, false, false))
+    return {};
+  if (subimage)
+    *subimage = buffer.version >= 51 ? buffer.media_subimage_index : 0;
 
   return std::move(buffer.media_path.empty() ? buffer.exe_override : buffer.media_path);
 }
@@ -3485,6 +3494,14 @@ bool System::LoadStateFromBuffer(const SaveStateBuffer& buffer, Error* error, bo
       Error local_error;
       if (!ChangeMedia(buffer.media_path, media_subimage_index, error ? error : &local_error))
       {
+#ifdef __SWITCH__
+        if (WoPlay::Active() && WoPlay::HasMultipleDiscs())
+        {
+          Host::AddKeyedOSDMessage(OSDMessageType::Error, "WoPlayStateDisc",
+                                   fmt::format("无法读取存档所需的光盘  ·  {}", Path::GetFileName(buffer.media_path)));
+          return false;
+        }
+#endif
         if (CDROM::HasMedia())
         {
           Host::AddIconOSDMessage(

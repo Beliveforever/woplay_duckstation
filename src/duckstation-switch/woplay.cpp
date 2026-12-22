@@ -347,6 +347,12 @@ void SelectBootDisc(std::string& path, unsigned& subimage)
   }
 }
 
+bool HasMultipleDiscs()
+{
+  const auto* media = CDROM::GetMedia();
+  return wo_disc_path(1) || (media && media->GetSubImageCount() > 1);
+}
+
 bool SwitchDisc(int direction, bool notify)
 {
   for (unsigned i = 0; const char* path = wo_disc_path(i); ++i)
@@ -513,8 +519,7 @@ struct Menu
       subimages = media->HasSubImages();
       for (u32 i = 0; subimages ? i < media->GetSubImageCount() : wo_disc_path(i) != nullptr; ++i)
       {
-        const auto title = subimages ? media->GetSubImageTitle(i) : std::string(Path::GetFileName(wo_disc_path(i)));
-        disc_labels.push_back(fmt::format("光盘 {}  ·  {}", i + 1, title));
+        disc_labels.emplace_back(subimages ? media->GetSubImageTitle(i) : std::string(Path::GetFileName(wo_disc_path(i))));
       }
       for (u32 i = 0; i < disc_labels.size(); ++i)
       {
@@ -815,6 +820,8 @@ bool Pause()
     const bool ok = System::InsertMedia(path.c_str(), menu.subimages ? frame.index : 0);
     Host::AddKeyedOSDMessage(ok ? OSDMessageType::Quick : OSDMessageType::Error, "DiscInserted",
                              ok ? fmt::format("已切换至光盘 {}", frame.index + 1) : "换碟失败，请检查光盘文件");
+    if (ok)
+      menu.slots.RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
     INFO_LOG("WoPlay disc {} inserted={}", frame.index + 1, ok);
   }
   if (frame.action == WoSave || frame.action == WoLoad)

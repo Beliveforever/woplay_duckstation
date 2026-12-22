@@ -1,4 +1,8 @@
 #include "state_slots.h"
+#include "woplay.h"
+#include "native_game.h"
+#include "core/cdrom.h"
+#include "util/cd_image.h"
 #include "core/system.h"
 #include "common/error.h"
 #include "common/file_system.h"
@@ -16,6 +20,18 @@ LOG_CHANNEL(Host);
 namespace WoPlay {
 static constexpr const char* prefixes[] = {"slot", "auto", "cycle"};
 static constexpr int max_slots = 9999;
+
+static unsigned DiscNumber(const std::string& media, unsigned subimage)
+{
+  if (media.empty())
+    return 0;
+  if (CDROM::GetMedia() && CDROM::GetMedia()->HasSubImages() && media == CDROM::GetMediaPath())
+    return subimage + 1;
+  for (unsigned i = 0; const char* path = wo_disc_path(i); ++i)
+    if (path == media)
+      return i + 1;
+  return 0;
+}
 
 StateSlots::Row StateSlots::MakeRow(Group g, int n) const
 {
@@ -41,6 +57,7 @@ StateSlots::StateSlots(const char* directory) : dir(directory), index(Path::Comb
   for (const auto& file : files)
     times.emplace(file.FileName, file.ModificationTime);
 
+  const bool multi = HasMultipleDiscs();
   for (const auto g : {Manual, Auto, Cycle})
   {
     int size = std::clamp(index.GetIntValue("capacity", prefixes[g], 10), 10, max_slots);
@@ -69,8 +86,17 @@ StateSlots::StateSlots(const char* directory) : dir(directory), index(Path::Comb
       sequence = std::max(sequence, row.order);
       std::tm local{};
       char text[40];
-      if (when && localtime_r(&when, &local) && std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &local))
+      if (when && localtime_r(&when, &local) && std::strftime(text, sizeof(text), multi ? "%y-%m-%d %H:%M" : "%Y-%m-%d %H:%M:%S", &local))
         row.date = text;
+      if (multi)
+      {
+        unsigned subimage = index.GetUIntValue("subimage", key, 0);
+        auto media = index.GetStringValue("media", key);
+        if (media.empty())
+          media = StateMedia(row.path.c_str(), subimage); // Existing .sav, header only.
+        const unsigned disc = DiscNumber(media, subimage);
+        row.date = fmt::format("{} · {}", disc ? fmt::format("光盘 {}", disc) : "光盘未知", row.date);
+      }
     }
   }
 }
@@ -122,7 +148,7 @@ void StateSlots::erase(Group g, int n)
   if (!FileSystem::DeleteFile(row.path.c_str()))
     return;
   FileSystem::DeleteFile(row.preview.c_str());
-  for (const char* section : {"name", "time", "order"})
+  for (const char* section : {"name", "time", "order", "media", "subimage"})
     index.DeleteValue(section, row.key.c_str());
   row = MakeRow(g, n);
   Commit();
@@ -168,6 +194,17 @@ bool StateSlots::Save(Group g, int n, Image* preview)
   sequence = std::max(sequence + 1, u64(now) * 1000);
   index.SetUIntValue("time", row.key.c_str(), now);
   index.SetStringValue("order", row.key.c_str(), std::to_string(sequence));
+  // Use the actual inserted image, not the initial launch target or a mutable list position.
+  if (CDROM::HasMedia())
+  {
+    index.SetStringValue("media", row.key.c_str(), CDROM::GetMediaPath());
+    index.SetUIntValue("subimage", row.key.c_str(), CDROM::GetCurrentSubImage());
+  }
+  else
+  {
+    index.DeleteValue("media", row.key.c_str());
+    index.DeleteValue("subimage", row.key.c_str());
+  }
   const bool indexed = Commit();
   // Reuse the screenshot already in this exact state, with no second Vulkan readback.
   const auto state = System::GetExtendedSaveStateInfo(row.path.c_str(), &error);
@@ -176,7 +213,7 @@ bool StateSlots::Save(Group g, int n, Image* preview)
     FileSystem::DeleteFile(row.preview.c_str());
     WARNING_LOG("State preview: {}", error.GetDescription());
   }
-  INFO_LOG("Saved WoPlay {} frame {}", row.key, System::GetFrameNumber());
+  INFO_LOG("Saved WoPlay {} frame {} disc {}", row.key, System::GetFrameNumber(), CDROM::HasMedia() ? DiscNumber(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage()) : 0);
   return indexed;
 }
 
@@ -200,7 +237,7 @@ bool StateSlots::Load(Group g, int n)
     ERROR_LOG("Load {} failed: {}", row.key, error.GetDescription());
     return false;
   }
-  INFO_LOG("Loaded WoPlay {} frame {}", row.key, System::GetFrameNumber());
+  INFO_LOG("Loaded WoPlay {} frame {} disc {}", row.key, System::GetFrameNumber(), CDROM::HasMedia() ? DiscNumber(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage()) : 0);
   return true;
 }
 } // namespace WoPlay
