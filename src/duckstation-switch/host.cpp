@@ -623,6 +623,8 @@ static bool RunDuckStation(int argc, char** argv, Error* error)
       SystemBootParameters params;
       params.path = direct ? wo_rom() : argv[1];
       if (direct)
+        WoPlay::SelectBootDisc(params.path, params.media_subimage_index);
+      if (direct)
       {
         params.override_fullscreen = true;
         INFO_LOG("WoPlay direct boot without native landing page");

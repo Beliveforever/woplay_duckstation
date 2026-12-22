@@ -5094,6 +5094,10 @@ bool System::SwitchDiscFromSet(s32 direction, bool display_osd_message)
     return InsertMedia(path.c_str(), static_cast<u32>(new_index));
   }
 
+#ifdef __SWITCH__
+  if (WoPlay::Active() && IsValid())
+    return WoPlay::SwitchDisc(direction, display_osd_message);
+#endif
   if (!IsValid() || !s_state.running_game_entry || !s_state.running_game_entry->disc_set)
   {
     if (display_osd_message)

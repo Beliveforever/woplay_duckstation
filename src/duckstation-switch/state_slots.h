@@ -20,6 +20,7 @@ public:
   int Pick(Group g, bool writing) const;
   bool Save(Group g, int n, Image* preview = nullptr);
   bool Load(Group g, int n);
+  void RememberDisc(const std::string& path, u32 subimage);
 
 private:
   struct Row

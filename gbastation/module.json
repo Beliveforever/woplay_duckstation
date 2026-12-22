@@ -21,7 +21,23 @@
     "overlayLayer",
     "shaderEnabled",
     "shaderPreset",
-    "shaderParameters"
+    "shaderParameters",
+    "Display/CropMode",
+    "Display/Rotation",
+    "GPU/DeinterlacingMode",
+    "GPU/SpriteTextureFilter",
+    "GPU/DitheringMode",
+    "Display/Force4_3For24Bit",
+    "GPU/ChromaSmoothing24Bit",
+    "GPU/Deblocking24Bit",
+    "Display/Scaling24Bit",
+    "GPU/PGXPTextureCorrection",
+    "GPU/PGXPColorCorrection",
+    "GPU/PGXPCulling",
+    "GPU/PGXPDepthBuffer",
+    "GPU/PGXPDisableOn2DPolygons",
+    "GPU/PGXPCPU",
+    "GPU/PGXPVertexCache"
   ],
   "systems": [
     {
@@ -46,5 +62,6 @@
       ],
       "disc_based": true
     }
-  ]
+  ],
+  "discSwap": true
 }

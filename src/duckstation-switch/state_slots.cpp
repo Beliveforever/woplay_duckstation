@@ -180,6 +180,15 @@ bool StateSlots::Save(Group g, int n, Image* preview)
   return indexed;
 }
 
+void StateSlots::RememberDisc(const std::string& path, u32 subimage)
+{
+  if (!writable)
+    return;
+  index.SetStringValue("Disc", "Last", path.c_str());
+  index.SetUIntValue("Disc", "Index", subimage);
+  Commit();
+}
+
 bool StateSlots::Load(Group g, int n)
 {
   if (!entry(g, n).occupied)

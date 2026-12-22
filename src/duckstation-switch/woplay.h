@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 
 class SettingsInterface;
 namespace WoPlay {
@@ -12,5 +13,7 @@ unsigned RewindLimit();
 bool PauseRequested();
 bool Pause();
 void ShutdownMenu();
+bool SwitchDisc(int direction, bool notify);
+void SelectBootDisc(std::string& path, unsigned& subimage);
 }
 

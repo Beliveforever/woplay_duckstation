@@ -2,6 +2,8 @@
 #include "effects.h"
 #include "util/postprocessing.h"
 #include "core/cheats.h"
+#include "core/cdrom.h"
+#include "util/cd_image.h"
 #include "core/core.h"
 #include "core/memory_card_image.h"
 #include "core/settings.h"
@@ -128,7 +130,7 @@ static std::string FirstCardName()
     return "card1.mcd";
 
   // Older hosts used ROM-named or shared raw cards. Never write to a combined two-card image.
-  const std::string stem(Path::GetFileTitle(wo_rom()));
+  const std::string stem(Path::GetFileTitle(wo_storage_rom()));
   for (const auto& name : {stem + ".srm", std::string("save.srm"), stem + ".mcr", stem + ".mcd"})
   {
     const std::string path = Path::Combine(wo_save_dir(), name);
@@ -182,6 +184,26 @@ void Configure(SettingsInterface& si)
   si.SetBoolValue("Main", "ApplyGameSettings", true);
   si.SetStringValue("MemoryCards", "Card1Type", "Shared");
   si.SetStringValue("MemoryCards", "Card1Path", FirstCardName().c_str());
+  const auto enabled = [](const char* key) { return std::string_view(wo_option(key, "false")) == "true"; };
+  si.SetStringValue("MemoryCards", "Card2Type", enabled("card2") ? "Shared" : "None");
+  si.SetStringValue("MemoryCards", "Card2Path", "card2.mcd");
+  si.SetBoolValue("GPU", "EnableTextureCache", enabled("TextureReplacements/EnableTextureReplacements"));
+  si.SetStringValue("Folders", "Textures", "sdmc:/WoPlay/system/duckstation/textures");
+  const unsigned percent = std::atoi(wo_option("cpu_percent", "100"));
+  u32 numerator, denominator;
+  Settings::CPUOverclockPercentToFraction(percent, &numerator, &denominator);
+  si.SetUIntValue("CPU", "OverclockNumerator", numerator);
+  si.SetUIntValue("CPU", "OverclockDenominator", denominator);
+  si.SetBoolValue("CPU", "OverclockEnable", percent != 100);
+  for (const char* pad : {"Pad1", "Pad2"})
+  {
+    for (const char* param : {"AnalogDeadzone", "ButtonDeadzone", "AnalogSensitivity"})
+    {
+      const auto key = fmt::format("pad{}_{}", pad[3], param);
+      if (const char* raw = wo_option(key.c_str(), nullptr))
+        si.SetFloatValue(pad, param, std::atoi(raw) / 100.0f);
+    }
+  }
   for (u32 i = 0; const char* key = wo_option_key(i++);)
   {
     const std::string_view path = key;
@@ -192,22 +214,30 @@ void Configure(SettingsInterface& si)
     const std::string section(second_pad ? "Pad2" : path.substr(0, slash));
     const char* name = key + slash + 1;
     const char* value = wo_option(key, "");
-    if (path == "Display/AspectRatio" && std::string_view(value) == "custom")
+    const std::string_view field(name);
+    if (section == "Console" || section == "BIOS")
+    {
+      if (!System::IsValid())
+        si.SetStringValue(section.c_str(), name, value);
+    }
+    else if (path == "Display/AspectRatio" && std::string_view(value) == "custom")
       si.SetStringValue("Display", name, "Auto (Game Native)");
     else if (section == "Pad1" || section == "Pad2" || section == "Hotkeys")
     {
-      if (std::string_view(name) == "Type")
-        si.SetStringValue(section.c_str(), "Type", value);
+      if (field == "Type" || field == "ForceAnalogOnReset" || field == "AnalogDPadInDigitalMode" ||
+          field == "InvertLeftStick" || field == "InvertRightStick")
+        si.SetStringValue(section.c_str(), name, value);
       else
       {
         auto bindings = Bindings(value, second_pad);
         if (path == "Hotkeys/OpenPauseMenu" && bindings.empty())
           bindings = Bindings("ZL+ZR");
-        si.SetStringList(section.c_str(), name, bindings);
+        si.SetStringList(section.c_str(), path == "Hotkeys/ToggleMute" ? "AudioMute" : name, bindings);
       }
     }
     else if (section == "Display" || section == "CPU" || section == "GPU" || section == "Audio" ||
-             section == "BIOS" || section == "Main" || section == "CDROM")
+             section == "TextureReplacements" || path == "MemoryCards/FastForwardAccess" ||
+             section == "Main" || section == "CDROM")
       si.SetStringValue(section.c_str(), name, value);
   }
   if (std::string_view(wo_option("fast_forward_mode", "hold")) == "toggle")
@@ -225,7 +255,9 @@ void Configure(SettingsInterface& si)
   si.SetFloatValue("Main", "FastForwardSpeed", speed);
   si.SetIntValue("Audio", "FastForwardVolume", std::clamp(std::atoi(wo_option("fast_forward_volume", "100")), 0, 100));
   rewind_limit = std::clamp(std::atoi(wo_option("rewind_max_frames", "10")), 5, 20);
-  si.SetBoolValue("Main", "RewindEnable", !si.GetStringList("Hotkeys", "Rewind").empty());
+  const std::string_view rewind = wo_option("rewind_mode", "auto");
+  si.SetBoolValue("Main", "RewindEnable", rewind == "on" ||
+                  (rewind == "auto" && !si.GetStringList("Hotkeys", "Rewind").empty()));
   si.SetFloatValue("Main", "RewindFrequency", std::clamp(std::atoi(wo_option("rewind_interval_seconds", "2")), 1, 10));
   si.SetUIntValue("Main", "RewindBufferSizeMB", rewind_mb);
 
@@ -275,6 +307,47 @@ bool Transfer(StateSlots& slots, WoStateMenu::Group group, int n, bool save)
   return true;
 }
 
+} // namespace
+
+void SelectBootDisc(std::string& path, unsigned& subimage)
+{
+  if (wo_disc_explicit() || (!wo_disc_path(1) && !StringUtil::EqualNoCase(Path::GetExtension(path), "pbp") &&
+                             !StringUtil::EqualNoCase(Path::GetExtension(path), "m3u")))
+    return;
+  INISettingsInterface info(Path::Combine(wo_state_dir(), "slots.ini"));
+  if (!info.Load(nullptr))
+    return;
+  const auto last = info.GetStringValue("Disc", "Last", "");
+  if (!last.empty() && path == wo_storage_rom())
+  {
+    if (StringUtil::EqualNoCase(Path::GetExtension(path), "m3u") ||
+        StringUtil::EqualNoCase(Path::GetExtension(path), "pbp"))
+      subimage = info.GetUIntValue("Disc", "Index", 0);
+    else
+      for (unsigned i = 0; const char* candidate = wo_disc_path(i++);)
+        if (candidate == last && FileSystem::FileExists(candidate))
+          path = candidate;
+  }
+}
+
+bool SwitchDisc(int direction, bool notify)
+{
+  for (unsigned i = 0; const char* path = wo_disc_path(i); ++i)
+  {
+    if (CDROM::GetMediaPath() != path)
+      continue;
+    const int target = static_cast<int>(i) + direction;
+    const char* next = target >= 0 ? wo_disc_path(target) : nullptr;
+    if (next && System::InsertMedia(next))
+      return true;
+    break;
+  }
+  if (notify)
+    Host::AddKeyedOSDMessage(OSDMessageType::Warning, "WoDisc", "没有可用的目标光盘");
+  return false;
+}
+
+namespace {
 struct Menu
 {
   WoPauseFrame frame{};
@@ -412,8 +485,28 @@ struct Menu
     ReadCheats();
   }
 
+  std::vector<std::string> disc_labels;
+  std::vector<WoMenuItem> discs;
+  bool subimages = false;
+
   void Prepare()
   {
+    if (const auto* media = CDROM::GetMedia())
+    {
+      subimages = media->HasSubImages();
+      for (u32 i = 0; subimages ? i < media->GetSubImageCount() : wo_disc_path(i) != nullptr; ++i)
+      {
+        const auto title = subimages ? media->GetSubImageTitle(i) : std::string(Path::GetFileName(wo_disc_path(i)));
+        disc_labels.push_back(fmt::format("光盘 {}  ·  {}", i + 1, title));
+      }
+      for (u32 i = 0; i < disc_labels.size(); ++i)
+      {
+        const bool active = subimages ? i == media->GetCurrentSubImage() : CDROM::GetMediaPath() == wo_disc_path(i);
+        discs.push_back({disc_labels[i].c_str(), active, static_cast<int>(i), 0, 0, 0});
+      }
+      frame.discs = discs.data();
+      frame.discCount = discs.size();
+    }
     frame.stateMenu = &slots;
     slots.slotBytes = static_cast<unsigned>(System::GetRewindSlotSize());
     slots.budgetBytes = rewind_mb * 1024 * 1024;
@@ -640,6 +733,8 @@ bool Pause()
   }
   if (frame.action == WoExit)
   {
+    if (menu.discs.size() > 1 && CDROM::HasMedia())
+      menu.slots.RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
     if (std::string_view(wo_option("save_on_exit", "true")) != "true")
       return false;
 
@@ -696,6 +791,14 @@ bool Pause()
     }
     VideoPresenter::ReloadWoPlayDisplay(core_changed);
     INFO_LOG("WoPlay display ready for resume");
+  }
+  if (frame.action == WoDisc && static_cast<unsigned>(frame.index) < menu.discs.size())
+  {
+    const std::string path = menu.subimages ? CDROM::GetMediaPath() : wo_disc_path(frame.index);
+    const bool ok = System::InsertMedia(path.c_str(), menu.subimages ? frame.index : 0);
+    Host::AddKeyedOSDMessage(ok ? OSDMessageType::Quick : OSDMessageType::Error, "WoDisc",
+                             ok ? fmt::format("已切换至光盘 {}", frame.index + 1) : "换碟失败，请检查光盘文件");
+    INFO_LOG("WoPlay disc {} inserted={}", frame.index + 1, ok);
   }
   if (frame.action == WoSave || frame.action == WoLoad)
     Transfer(menu.slots, menu.slots.selected, frame.index, frame.action == WoSave);

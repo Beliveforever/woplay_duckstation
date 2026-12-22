@@ -51,24 +51,36 @@
               "default": "BilinearSmooth",
               "choices": [
                 {
+                  "value": "Nearest",
+                  "label": "邻近"
+                },
+                {
+                  "value": "NearestInteger",
+                  "label": "整数倍"
+                },
+                {
                   "value": "BilinearSmooth",
                   "label": "平滑双线性"
                 },
                 {
-                  "value": "Nearest",
-                  "label": "最近邻"
-                },
-                {
-                  "value": "NearestInteger",
-                  "label": "整数缩放"
+                  "value": "BilinearHybrid",
+                  "label": "混合双线性"
                 },
                 {
                   "value": "BilinearSharp",
                   "label": "锐利双线性"
                 },
                 {
+                  "value": "BilinearInteger",
+                  "label": "整数双线性"
+                },
+                {
                   "value": "Lanczos",
                   "label": "Lanczos"
+                },
+                {
+                  "value": "EdgeDirected",
+                  "label": "边缘导向"
                 }
               ]
             },
@@ -77,6 +89,86 @@
               "label": "显示帧率",
               "type": "bool",
               "default": false
+            },
+            {
+              "key": "Display/CropMode",
+              "label": "画面裁剪",
+              "default": "Overscan",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "None",
+                  "label": "不裁剪"
+                },
+                {
+                  "value": "Overscan",
+                  "label": "裁剪过扫描"
+                },
+                {
+                  "value": "OverscanUncorrected",
+                  "label": "过扫描原比例"
+                },
+                {
+                  "value": "Borders",
+                  "label": "裁剪边缘"
+                },
+                {
+                  "value": "BordersUncorrected",
+                  "label": "边缘原比例"
+                }
+              ]
+            },
+            {
+              "key": "Display/Rotation",
+              "label": "画面旋转",
+              "default": "Normal",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "Normal",
+                  "label": "不旋转"
+                },
+                {
+                  "value": "Rotate90",
+                  "label": "90°"
+                },
+                {
+                  "value": "Rotate180",
+                  "label": "180°"
+                },
+                {
+                  "value": "Rotate270",
+                  "label": "270°"
+                }
+              ]
+            },
+            {
+              "key": "GPU/DeinterlacingMode",
+              "label": "去隔行扫描",
+              "default": "Progressive",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "Progressive",
+                  "label": "逐行"
+                },
+                {
+                  "value": "Disabled",
+                  "label": "关闭"
+                },
+                {
+                  "value": "Weave",
+                  "label": "编织"
+                },
+                {
+                  "value": "Blend",
+                  "label": "混合"
+                },
+                {
+                  "value": "Adaptive",
+                  "label": "自适应"
+                }
+              ]
             }
           ]
         },
@@ -108,16 +200,365 @@
               ]
             },
             {
+              "key": "GPU/WidescreenHack",
+              "label": "宽屏修正",
+              "type": "bool",
+              "default": false
+            }
+          ]
+        },
+        {
+          "title": "纹理与色彩",
+          "options": [
+            {
+              "key": "GPU/TextureFilter",
+              "label": "纹理过滤",
+              "type": "enum",
+              "default": "Nearest",
+              "choices": [
+                {
+                  "value": "Nearest",
+                  "label": "最近邻"
+                },
+                {
+                  "value": "Bilinear",
+                  "label": "双线性"
+                },
+                {
+                  "value": "BilinearBinAlpha",
+                  "label": "双线性（保留边缘）"
+                },
+                {
+                  "value": "JINC2",
+                  "label": "JINC2"
+                },
+                {
+                  "value": "JINC2BinAlpha",
+                  "label": "JINC2（保留边缘）"
+                },
+                {
+                  "value": "MonotonicCubic",
+                  "label": "单调双三次"
+                },
+                {
+                  "value": "AdaptiveDiagonal",
+                  "label": "自适应对角线"
+                },
+                {
+                  "value": "MonotonicCubicBinAlpha",
+                  "label": "MonotonicCubicBinAlpha"
+                },
+                {
+                  "value": "AdaptiveDiagonalBinAlpha",
+                  "label": "AdaptiveDiagonalBinAlpha"
+                },
+                {
+                  "value": "DCCI",
+                  "label": "DCCI"
+                },
+                {
+                  "value": "DCCIBinAlpha",
+                  "label": "DCCIBinAlpha"
+                },
+                {
+                  "value": "xBR",
+                  "label": "xBR"
+                },
+                {
+                  "value": "xBRBinAlpha",
+                  "label": "xBRBinAlpha"
+                },
+                {
+                  "value": "SharpBilinear",
+                  "label": "SharpBilinear"
+                },
+                {
+                  "value": "Scale2x",
+                  "label": "Scale2x"
+                },
+                {
+                  "value": "Scale3x",
+                  "label": "Scale3x"
+                },
+                {
+                  "value": "MMPX",
+                  "label": "MMPX"
+                },
+                {
+                  "value": "MMPXEnhanced",
+                  "label": "MMPXEnhanced"
+                },
+                {
+                  "value": "MMPXAdvanced",
+                  "label": "MMPXAdvanced"
+                }
+              ]
+            },
+            {
+              "key": "GPU/SpriteTextureFilter",
+              "label": "精灵纹理过滤",
+              "type": "enum",
+              "default": "Nearest",
+              "choices": [
+                {
+                  "value": "Nearest",
+                  "label": "最近邻"
+                },
+                {
+                  "value": "Bilinear",
+                  "label": "双线性"
+                },
+                {
+                  "value": "BilinearBinAlpha",
+                  "label": "双线性（保留边缘）"
+                },
+                {
+                  "value": "JINC2",
+                  "label": "JINC2"
+                },
+                {
+                  "value": "JINC2BinAlpha",
+                  "label": "JINC2（保留边缘）"
+                },
+                {
+                  "value": "MonotonicCubic",
+                  "label": "单调双三次"
+                },
+                {
+                  "value": "AdaptiveDiagonal",
+                  "label": "自适应对角线"
+                },
+                {
+                  "value": "MonotonicCubicBinAlpha",
+                  "label": "MonotonicCubicBinAlpha"
+                },
+                {
+                  "value": "AdaptiveDiagonalBinAlpha",
+                  "label": "AdaptiveDiagonalBinAlpha"
+                },
+                {
+                  "value": "DCCI",
+                  "label": "DCCI"
+                },
+                {
+                  "value": "DCCIBinAlpha",
+                  "label": "DCCIBinAlpha"
+                },
+                {
+                  "value": "xBR",
+                  "label": "xBR"
+                },
+                {
+                  "value": "xBRBinAlpha",
+                  "label": "xBRBinAlpha"
+                },
+                {
+                  "value": "SharpBilinear",
+                  "label": "SharpBilinear"
+                },
+                {
+                  "value": "Scale2x",
+                  "label": "Scale2x"
+                },
+                {
+                  "value": "Scale3x",
+                  "label": "Scale3x"
+                },
+                {
+                  "value": "MMPX",
+                  "label": "MMPX"
+                },
+                {
+                  "value": "MMPXEnhanced",
+                  "label": "MMPXEnhanced"
+                },
+                {
+                  "value": "MMPXAdvanced",
+                  "label": "MMPXAdvanced"
+                }
+              ]
+            },
+            {
+              "key": "GPU/DitheringMode",
+              "label": "色彩与抖动",
+              "default": "TrueColor",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "Unscaled",
+                  "label": "原始抖动"
+                },
+                {
+                  "value": "Scaled",
+                  "label": "放大抖动"
+                },
+                {
+                  "value": "TrueColor",
+                  "label": "真彩色"
+                },
+                {
+                  "value": "TrueColorFull",
+                  "label": "完整真彩色"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "24 位画面",
+          "options": [
+            {
+              "key": "Display/Force4_3For24Bit",
+              "label": "强制使用 4:3",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "GPU/ChromaSmoothing24Bit",
+              "label": "色度平滑",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "GPU/Deblocking24Bit",
+              "label": "减少方块噪点",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "Display/Scaling24Bit",
+              "label": "过场画面缩放",
+              "default": "BilinearSmooth",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "Nearest",
+                  "label": "邻近"
+                },
+                {
+                  "value": "NearestInteger",
+                  "label": "整数倍"
+                },
+                {
+                  "value": "BilinearSmooth",
+                  "label": "平滑双线性"
+                },
+                {
+                  "value": "BilinearHybrid",
+                  "label": "混合双线性"
+                },
+                {
+                  "value": "BilinearSharp",
+                  "label": "锐利双线性"
+                },
+                {
+                  "value": "BilinearInteger",
+                  "label": "整数双线性"
+                },
+                {
+                  "value": "Lanczos",
+                  "label": "Lanczos"
+                },
+                {
+                  "value": "EdgeDirected",
+                  "label": "边缘导向"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "PGXP 几何修正",
+          "options": [
+            {
               "key": "GPU/PGXPEnable",
               "label": "PGXP 几何校正",
               "type": "bool",
               "default": false
             },
             {
-              "key": "GPU/WidescreenHack",
-              "label": "宽屏修正",
+              "key": "GPU/PGXPTextureCorrection",
+              "label": "纹理透视校正",
+              "default": true,
               "type": "bool",
-              "default": false
+              "visible_if": "GPU/PGXPEnable",
+              "visible_value": true
+            },
+            {
+              "key": "GPU/PGXPColorCorrection",
+              "label": "颜色校正",
+              "default": false,
+              "type": "bool",
+              "visible_if": "GPU/PGXPEnable",
+              "visible_value": true
+            },
+            {
+              "key": "GPU/PGXPCulling",
+              "label": "剔除校正",
+              "default": true,
+              "type": "bool",
+              "visible_if": "GPU/PGXPEnable",
+              "visible_value": true
+            },
+            {
+              "key": "GPU/PGXPDepthBuffer",
+              "label": "深度缓冲",
+              "default": false,
+              "type": "bool",
+              "visible_if": "GPU/PGXPEnable",
+              "visible_value": true
+            },
+            {
+              "key": "GPU/PGXPDisableOn2DPolygons",
+              "label": "排除二维多边形",
+              "default": false,
+              "type": "bool",
+              "visible_if": "GPU/PGXPEnable",
+              "visible_value": true
+            },
+            {
+              "key": "GPU/PGXPCPU",
+              "label": "CPU 模式",
+              "default": "Automatic",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "Automatic",
+                  "label": "自动"
+                },
+                {
+                  "value": "Enabled",
+                  "label": "开启"
+                },
+                {
+                  "value": "Disabled",
+                  "label": "关闭"
+                }
+              ],
+              "visible_if": "GPU/PGXPEnable",
+              "visible_value": true
+            },
+            {
+              "key": "GPU/PGXPVertexCache",
+              "label": "顶点缓存",
+              "default": "Automatic",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "Automatic",
+                  "label": "自动"
+                },
+                {
+                  "value": "Enabled",
+                  "label": "开启"
+                },
+                {
+                  "value": "Disabled",
+                  "label": "关闭"
+                }
+              ],
+              "visible_if": "GPU/PGXPEnable",
+              "visible_value": true
             }
           ]
         }
@@ -175,47 +616,6 @@
       "pausePage": "display",
       "displayTab": "着色器",
       "sections": [
-        {
-          "title": "内置滤镜",
-          "options": [
-            {
-              "key": "GPU/TextureFilter",
-              "label": "纹理过滤",
-              "type": "enum",
-              "default": "Nearest",
-              "choices": [
-                {
-                  "value": "Nearest",
-                  "label": "最近邻"
-                },
-                {
-                  "value": "Bilinear",
-                  "label": "双线性"
-                },
-                {
-                  "value": "BilinearBinAlpha",
-                  "label": "双线性（保留边缘）"
-                },
-                {
-                  "value": "JINC2",
-                  "label": "JINC2"
-                },
-                {
-                  "value": "JINC2BinAlpha",
-                  "label": "JINC2（保留边缘）"
-                },
-                {
-                  "value": "MonotonicCubic",
-                  "label": "单调双三次"
-                },
-                {
-                  "value": "AdaptiveDiagonal",
-                  "label": "自适应对角线"
-                }
-              ]
-            }
-          ]
-        },
         {
           "title": "Slang",
           "options": [
@@ -454,6 +854,36 @@
               "label": "切换静音",
               "type": "binding",
               "default": "None"
+            },
+            {
+              "key": "Hotkeys/Screenshot",
+              "label": "截图",
+              "type": "binding",
+              "default": "None"
+            },
+            {
+              "key": "Hotkeys/AudioVolumeUp",
+              "label": "增大音量",
+              "type": "binding",
+              "default": "None"
+            },
+            {
+              "key": "Hotkeys/AudioVolumeDown",
+              "label": "减小音量",
+              "type": "binding",
+              "default": "None"
+            },
+            {
+              "key": "Hotkeys/SwitchToPreviousDisc",
+              "label": "上一张光盘",
+              "type": "binding",
+              "default": "None"
+            },
+            {
+              "key": "Hotkeys/SwitchToNextDisc",
+              "label": "下一张光盘",
+              "type": "binding",
+              "default": "None"
             }
           ]
         }
@@ -480,6 +910,27 @@
               "description": "读档成功后 3 秒内双击 ZL，可恢复读档前的进度。"
             },
             {
+              "key": "rewind_mode",
+              "label": "倒带功能",
+              "default": "auto",
+              "type": "enum",
+              "description": "开启倒带会额外维护显存副本。",
+              "choices": [
+                {
+                  "value": "auto",
+                  "label": "跟随按键"
+                },
+                {
+                  "value": "on",
+                  "label": "开启"
+                },
+                {
+                  "value": "off",
+                  "label": "关闭"
+                }
+              ]
+            },
+            {
               "key": "rewind_interval_seconds",
               "label": "倒带记录间隔（秒）",
               "type": "int",
@@ -487,7 +938,7 @@
               "max": 10,
               "step": 1,
               "default": 2,
-              "description": "绑定倒带快捷键后开始记录。间隔越短，记录越频繁。"
+              "description": "间隔越短，记录越频繁。"
             },
             {
               "key": "rewind_max_frames",
@@ -498,6 +949,24 @@
               "step": 1,
               "default": 10,
               "description": "使用内存缓存，上限 192 MiB。实际记录数量受游戏和画面设置影响。"
+            }
+          ]
+        },
+        {
+          "title": "记忆卡",
+          "options": [
+            {
+              "key": "card2",
+              "label": "连接第二张记忆卡",
+              "default": false,
+              "type": "bool",
+              "description": "在本游戏存档目录使用 card2.mcd。"
+            },
+            {
+              "key": "MemoryCards/FastForwardAccess",
+              "label": "加速记忆卡访问",
+              "default": false,
+              "type": "bool"
             }
           ]
         }
@@ -593,12 +1062,6 @@
               ]
             },
             {
-              "key": "BIOS/PatchFastBoot",
-              "label": "快速启动",
-              "type": "bool",
-              "default": false
-            },
-            {
               "key": "Main/EmulationSpeed",
               "label": "模拟速度",
               "type": "enum",
@@ -623,6 +1086,293 @@
               ]
             },
             {
+              "key": "cpu_percent",
+              "label": "模拟 CPU 频率（%）",
+              "default": 100,
+              "type": "int",
+              "min": 50,
+              "max": 200,
+              "step": 5
+            },
+            {
+              "key": "Main/FastForwardLoading",
+              "label": "加速游戏加载",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "Main/DisableAllEnhancements",
+              "label": "禁用画面与模拟增强",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "GPU/UseSoftwareRendererForReadbacks",
+              "label": "软件显存回读",
+              "type": "bool",
+              "default": true,
+              "description": "同步保存原始显存，避免部分环境下读档时画面缺失。游戏仍使用 Vulkan 绘制。"
+            },
+            {
+              "key": "Display/VSync",
+              "label": "垂直同步",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "Display/OptimalFramePacing",
+              "label": "优化帧间隔",
+              "default": true,
+              "type": "bool"
+            }
+          ]
+        },
+        {
+          "title": "纹理替换",
+          "options": [
+            {
+              "key": "TextureReplacements/EnableTextureReplacements",
+              "label": "高清纹理包",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "TextureReplacements/EnableVRAMWriteReplacements",
+              "label": "显存写入替换",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "TextureReplacements/AsyncTextureLoading",
+              "label": "异步加载纹理",
+              "default": true,
+              "type": "bool"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "系统与 BIOS",
+      "sections": [
+        {
+          "title": "重新进入游戏后生效",
+          "options": [
+            {
+              "key": "Console/Region",
+              "label": "主机区域",
+              "default": "Auto",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "Auto",
+                  "label": "自动"
+                },
+                {
+                  "value": "NTSC-J",
+                  "label": "日本"
+                },
+                {
+                  "value": "NTSC-U",
+                  "label": "北美"
+                },
+                {
+                  "value": "PAL",
+                  "label": "欧洲"
+                }
+              ]
+            },
+            {
+              "key": "BIOS/PathNTSCJ",
+              "label": "日版 BIOS",
+              "type": "enum",
+              "choices_source": "firmware",
+              "firmware_system": "ps1",
+              "default": "",
+              "description": "从 WoPlay/bios/ps1 选择。重新进入游戏后生效。",
+              "choices": [
+                {
+                  "value": "",
+                  "label": "自动选择"
+                }
+              ]
+            },
+            {
+              "key": "BIOS/PathNTSCU",
+              "label": "美版 BIOS",
+              "type": "enum",
+              "choices_source": "firmware",
+              "firmware_system": "ps1",
+              "default": "",
+              "description": "从 WoPlay/bios/ps1 选择。重新进入游戏后生效。",
+              "choices": [
+                {
+                  "value": "",
+                  "label": "自动选择"
+                }
+              ]
+            },
+            {
+              "key": "BIOS/PathPAL",
+              "label": "欧版 BIOS",
+              "type": "enum",
+              "choices_source": "firmware",
+              "firmware_system": "ps1",
+              "default": "",
+              "description": "从 WoPlay/bios/ps1 选择。重新进入游戏后生效。",
+              "choices": [
+                {
+                  "value": "",
+                  "label": "自动选择"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "启动",
+          "options": [
+            {
+              "key": "BIOS/PatchFastBoot",
+              "label": "快速启动",
+              "type": "bool",
+              "default": false
+            },
+            {
+              "key": "BIOS/FastForwardBoot",
+              "label": "加速启动过程",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "BIOS/ResetSPUOnGameStart",
+              "label": "启动游戏时重置音频处理器",
+              "default": false,
+              "type": "bool"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "光驱",
+      "sections": [
+        {
+          "title": "读取与寻道",
+          "options": [
+            {
+              "key": "CDROM/ReadSpeedup",
+              "label": "读取加速",
+              "default": "1",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "1",
+                  "label": "原速"
+                },
+                {
+                  "value": "2",
+                  "label": "2倍"
+                },
+                {
+                  "value": "3",
+                  "label": "3倍"
+                },
+                {
+                  "value": "4",
+                  "label": "4倍"
+                },
+                {
+                  "value": "6",
+                  "label": "6倍"
+                },
+                {
+                  "value": "8",
+                  "label": "8倍"
+                }
+              ]
+            },
+            {
+              "key": "CDROM/SeekSpeedup",
+              "label": "寻道加速",
+              "default": "1",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "1",
+                  "label": "原速"
+                },
+                {
+                  "value": "2",
+                  "label": "2倍"
+                },
+                {
+                  "value": "3",
+                  "label": "3倍"
+                },
+                {
+                  "value": "4",
+                  "label": "4倍"
+                },
+                {
+                  "value": "6",
+                  "label": "6倍"
+                },
+                {
+                  "value": "8",
+                  "label": "8倍"
+                }
+              ]
+            },
+            {
+              "key": "CDROM/ReadaheadSectors",
+              "label": "预读扇区",
+              "default": 8,
+              "type": "int",
+              "min": 0,
+              "max": 32,
+              "step": 1
+            },
+            {
+              "key": "CDROM/DisableSpeedupOnMDEC",
+              "label": "视频播放时禁用加速",
+              "default": false,
+              "type": "bool"
+            }
+          ]
+        },
+        {
+          "title": "光盘",
+          "options": [
+            {
+              "key": "CDROM/AutoDiscChange",
+              "label": "自动换碟",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "CDROM/LoadImagePatches",
+              "label": "加载光盘补丁",
+              "default": false,
+              "type": "bool"
+            },
+            {
+              "key": "CDROM/RegionCheck",
+              "label": "检查光盘区域",
+              "default": false,
+              "type": "bool"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "手柄",
+      "sections": [
+        {
+          "title": "1P 手柄",
+          "options": [
+            {
               "key": "Pad1/Type",
               "label": "1P 手柄类型",
               "type": "enum",
@@ -638,6 +1388,112 @@
                 }
               ]
             },
+            {
+              "key": "Pad1/ForceAnalogOnReset",
+              "label": "自动开启模拟模式",
+              "default": true,
+              "type": "bool",
+              "visible_if": "Pad1/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "Pad1/AnalogDPadInDigitalMode",
+              "label": "数字模式使用左摇杆",
+              "default": true,
+              "type": "bool",
+              "visible_if": "Pad1/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "pad1_AnalogDeadzone",
+              "label": "摇杆死区（%）",
+              "default": 0,
+              "type": "int",
+              "min": 0,
+              "max": 90,
+              "step": 1,
+              "visible_if": "Pad1/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "pad1_ButtonDeadzone",
+              "label": "按键死区（%）",
+              "default": 25,
+              "type": "int",
+              "min": 0,
+              "max": 95,
+              "step": 1,
+              "visible_if": "Pad1/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "pad1_AnalogSensitivity",
+              "label": "灵敏度（%）",
+              "default": 133,
+              "type": "int",
+              "min": 10,
+              "max": 250,
+              "step": 1,
+              "visible_if": "Pad1/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "Pad1/InvertLeftStick",
+              "label": "反转左摇杆",
+              "default": "0",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "0",
+                  "label": "关闭"
+                },
+                {
+                  "value": "1",
+                  "label": "水平"
+                },
+                {
+                  "value": "2",
+                  "label": "垂直"
+                },
+                {
+                  "value": "3",
+                  "label": "双轴"
+                }
+              ],
+              "visible_if": "Pad1/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "Pad1/InvertRightStick",
+              "label": "反转右摇杆",
+              "default": "0",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "0",
+                  "label": "关闭"
+                },
+                {
+                  "value": "1",
+                  "label": "水平"
+                },
+                {
+                  "value": "2",
+                  "label": "垂直"
+                },
+                {
+                  "value": "3",
+                  "label": "双轴"
+                }
+              ],
+              "visible_if": "Pad1/Type",
+              "visible_value": "AnalogController"
+            }
+          ]
+        },
+        {
+          "title": "2P 手柄",
+          "options": [
             {
               "key": "Pad2/Type",
               "label": "2P 手柄类型",
@@ -659,16 +1515,115 @@
               ]
             },
             {
-              "key": "GPU/UseSoftwareRendererForReadbacks",
-              "label": "软件显存回读",
-              "type": "bool",
+              "key": "Pad2/ForceAnalogOnReset",
+              "label": "自动开启模拟模式",
               "default": true,
-              "description": "同步保存原始显存，避免部分环境下读档时画面缺失。游戏仍使用 Vulkan 绘制。"
+              "type": "bool",
+              "visible_if": "Pad2/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "Pad2/AnalogDPadInDigitalMode",
+              "label": "数字模式使用左摇杆",
+              "default": true,
+              "type": "bool",
+              "visible_if": "Pad2/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "pad2_AnalogDeadzone",
+              "label": "摇杆死区（%）",
+              "default": 0,
+              "type": "int",
+              "min": 0,
+              "max": 90,
+              "step": 1,
+              "visible_if": "Pad2/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "pad2_ButtonDeadzone",
+              "label": "按键死区（%）",
+              "default": 25,
+              "type": "int",
+              "min": 0,
+              "max": 95,
+              "step": 1,
+              "visible_if": "Pad2/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "pad2_AnalogSensitivity",
+              "label": "灵敏度（%）",
+              "default": 133,
+              "type": "int",
+              "min": 10,
+              "max": 250,
+              "step": 1,
+              "visible_if": "Pad2/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "Pad2/InvertLeftStick",
+              "label": "反转左摇杆",
+              "default": "0",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "0",
+                  "label": "关闭"
+                },
+                {
+                  "value": "1",
+                  "label": "水平"
+                },
+                {
+                  "value": "2",
+                  "label": "垂直"
+                },
+                {
+                  "value": "3",
+                  "label": "双轴"
+                }
+              ],
+              "visible_if": "Pad2/Type",
+              "visible_value": "AnalogController"
+            },
+            {
+              "key": "Pad2/InvertRightStick",
+              "label": "反转右摇杆",
+              "default": "0",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "0",
+                  "label": "关闭"
+                },
+                {
+                  "value": "1",
+                  "label": "水平"
+                },
+                {
+                  "value": "2",
+                  "label": "垂直"
+                },
+                {
+                  "value": "3",
+                  "label": "双轴"
+                }
+              ],
+              "visible_if": "Pad2/Type",
+              "visible_value": "AnalogController"
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "name": "声音",
+      "sections": [
         {
-          "title": "音频",
+          "title": "输出",
           "options": [
             {
               "key": "Audio/OutputVolume",
@@ -677,28 +1632,88 @@
               "default": "100",
               "choices": [
                 {
-                  "value": "100",
-                  "label": "100%"
+                  "value": "0",
+                  "label": "0%"
                 },
                 {
-                  "value": "80",
-                  "label": "80%"
+                  "value": "5",
+                  "label": "5%"
                 },
                 {
-                  "value": "60",
-                  "label": "60%"
+                  "value": "10",
+                  "label": "10%"
                 },
                 {
-                  "value": "40",
-                  "label": "40%"
+                  "value": "15",
+                  "label": "15%"
                 },
                 {
                   "value": "20",
                   "label": "20%"
                 },
                 {
-                  "value": "0",
-                  "label": "静音"
+                  "value": "25",
+                  "label": "25%"
+                },
+                {
+                  "value": "30",
+                  "label": "30%"
+                },
+                {
+                  "value": "35",
+                  "label": "35%"
+                },
+                {
+                  "value": "40",
+                  "label": "40%"
+                },
+                {
+                  "value": "45",
+                  "label": "45%"
+                },
+                {
+                  "value": "50",
+                  "label": "50%"
+                },
+                {
+                  "value": "55",
+                  "label": "55%"
+                },
+                {
+                  "value": "60",
+                  "label": "60%"
+                },
+                {
+                  "value": "65",
+                  "label": "65%"
+                },
+                {
+                  "value": "70",
+                  "label": "70%"
+                },
+                {
+                  "value": "75",
+                  "label": "75%"
+                },
+                {
+                  "value": "80",
+                  "label": "80%"
+                },
+                {
+                  "value": "85",
+                  "label": "85%"
+                },
+                {
+                  "value": "90",
+                  "label": "90%"
+                },
+                {
+                  "value": "95",
+                  "label": "95%"
+                },
+                {
+                  "value": "100",
+                  "label": "100%"
                 }
               ]
             },
@@ -707,6 +1722,64 @@
               "label": "静音",
               "type": "bool",
               "default": false
+            },
+            {
+              "key": "CDROM/CDAudioVolume",
+              "label": "CD 音乐音量（%）",
+              "default": 100,
+              "type": "int",
+              "min": 0,
+              "max": 100,
+              "step": 5
+            },
+            {
+              "key": "CDROM/MuteCDAudio",
+              "label": "静音 CD 音乐",
+              "default": false,
+              "type": "bool"
+            }
+          ]
+        },
+        {
+          "title": "音频处理",
+          "options": [
+            {
+              "key": "Audio/StretchMode",
+              "label": "音频拉伸",
+              "default": "TimeStretch",
+              "type": "enum",
+              "choices": [
+                {
+                  "value": "None",
+                  "label": "禁用"
+                },
+                {
+                  "value": "Resample",
+                  "label": "重采样"
+                },
+                {
+                  "value": "TimeStretch",
+                  "label": "时间拉伸"
+                }
+              ]
+            },
+            {
+              "key": "Audio/OutputLatencyMS",
+              "label": "输出延迟（毫秒）",
+              "default": 20,
+              "type": "int",
+              "min": 5,
+              "max": 120,
+              "step": 5
+            },
+            {
+              "key": "Audio/BufferMS",
+              "label": "缓冲（毫秒）",
+              "default": 50,
+              "type": "int",
+              "min": 10,
+              "max": 200,
+              "step": 5
             }
           ]
         }
