@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "bios.h"
+#ifdef __SWITCH__
+#include "duckstation-switch/woplay.h"
+#endif
 #include "core.h"
 #include "cpu_disasm.h"
 #include "mips_encoder.h"
@@ -369,6 +372,15 @@ std::optional<BIOS::Image> BIOS::GetBIOSImage(ConsoleRegion region, bool* using_
 
   std::optional<Image> image;
 
+#ifdef __SWITCH__
+  if (WoPlay::Active() && !bios_name.empty() &&
+      !FileSystem::FileExists(Path::Combine(EmuFolders::Bios, bios_name).c_str()))
+  {
+    WARNING_LOG("Selected BIOS '{}' is missing, using automatic selection for this boot", bios_name);
+    WoPlay::MissingBIOS();
+    bios_name.clear();
+  }
+#endif
   const bool auto_select = bios_name.empty();
   if (using_auto_select)
     *using_auto_select = auto_select;
@@ -381,6 +393,10 @@ std::optional<BIOS::Image> BIOS::GetBIOSImage(ConsoleRegion region, bool* using_
   {
     // try the configured path
     image = LoadImageFromFile(Path::Combine(EmuFolders::Bios, bios_name).c_str(), error);
+#ifdef __SWITCH__
+    if (image && WoPlay::Active())
+      WoPlay::SetBIOS(bios_name);
+#endif
   }
 
   // verify region
@@ -449,6 +465,10 @@ std::optional<BIOS::Image> BIOS::FindBIOSImageInDirectory(ConsoleRegion region, 
     return image;
   }
 
+#ifdef __SWITCH__
+  if (WoPlay::Active())
+    WoPlay::SetBIOS(std::string(Path::GetFileName(image_path)));
+#endif
   if (!image->info)
     WARNING_LOG("Using unknown BIOS '{}'. This may crash.", Path::GetFileName(image_path));
 

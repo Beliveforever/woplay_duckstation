@@ -237,6 +237,8 @@ void Host::OnSystemStarting()
 void Host::OnSystemStarted(const std::string& disc_path, const std::string& game_serial, const std::string& game_name,
                            GameHash game_hash, const std::string& exe_override)
 {
+  if (WoPlay::Active())
+    WoPlay::ShowBIOS();
   INFO_LOG("Disc Path: {}", disc_path);
   INFO_LOG("Game Serial: {}", game_serial);
   INFO_LOG("Game Name: {}", game_name);

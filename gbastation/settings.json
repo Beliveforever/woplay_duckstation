@@ -212,6 +212,7 @@
           "options": [
             {
               "key": "GPU/TextureFilter",
+              "menu_stepper": true,
               "label": "纹理过滤",
               "type": "enum",
               "default": "Nearest",
@@ -296,6 +297,7 @@
             },
             {
               "key": "GPU/SpriteTextureFilter",
+              "menu_stepper": true,
               "label": "精灵纹理过滤",
               "type": "enum",
               "default": "Nearest",
@@ -1627,6 +1629,7 @@
           "options": [
             {
               "key": "Audio/OutputVolume",
+              "menu_stepper": true,
               "label": "音量",
               "type": "enum",
               "default": "100",

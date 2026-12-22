@@ -38,6 +38,20 @@ extern "C" void woplay_flush_core_logs();
 
 namespace WoPlay {
 static bool active;
+static std::string active_bios;
+static bool missing_bios;
+void SetBIOS(std::string name) { active_bios = std::move(name); }
+void MissingBIOS() { missing_bios = true; }
+void ShowBIOS()
+{
+  if (active_bios.empty())
+    return;
+  INFO_LOG("WoPlay BIOS file {}", active_bios);
+  const std::string label = fmt::format("{}  ·  BIOS {}", Settings::GetConsoleRegionName(System::GetRegion()), active_bios);
+  Host::AddKeyedOSDMessage(missing_bios ? OSDMessageType::Warning : OSDMessageType::Quick, "WoBIOS",
+                           missing_bios ? "指定文件已丢失，本次自动选择 " + label : label);
+}
+
 static bool requested;
 static Action pending;
 static unsigned rewind_limit;
@@ -284,9 +298,9 @@ void Configure(SettingsInterface& si)
 }
 
 namespace {
-bool Transfer(StateSlots& slots, WoStateMenu::Group group, int n, bool save)
+bool Transfer(StateSlots& slots, WoStateMenu::Group group, int n, bool save, Image* preview = nullptr)
 {
-  const bool ok = save ? slots.Save(group, n) : slots.Load(group, n);
+  const bool ok = save ? slots.Save(group, n, preview) : slots.Load(group, n);
   const char* label = group == WoStateMenu::Manual ? "即时存档" : group == WoStateMenu::Auto ? "自动存档" : "循环存档";
   if (!ok)
   {
@@ -318,11 +332,14 @@ void SelectBootDisc(std::string& path, unsigned& subimage)
   if (!info.Load(nullptr))
     return;
   const auto last = info.GetStringValue("Disc", "Last", "");
-  if (!last.empty() && path == wo_storage_rom())
+  if (!last.empty())
   {
     if (StringUtil::EqualNoCase(Path::GetExtension(path), "m3u") ||
         StringUtil::EqualNoCase(Path::GetExtension(path), "pbp"))
-      subimage = info.GetUIntValue("Disc", "Index", 0);
+    {
+      if (path == last)
+        subimage = info.GetUIntValue("Disc", "Index", 0);
+    }
     else
       for (unsigned i = 0; const char* candidate = wo_disc_path(i++);)
         if (candidate == last && FileSystem::FileExists(candidate))
@@ -796,12 +813,12 @@ bool Pause()
   {
     const std::string path = menu.subimages ? CDROM::GetMediaPath() : wo_disc_path(frame.index);
     const bool ok = System::InsertMedia(path.c_str(), menu.subimages ? frame.index : 0);
-    Host::AddKeyedOSDMessage(ok ? OSDMessageType::Quick : OSDMessageType::Error, "WoDisc",
+    Host::AddKeyedOSDMessage(ok ? OSDMessageType::Quick : OSDMessageType::Error, "DiscInserted",
                              ok ? fmt::format("已切换至光盘 {}", frame.index + 1) : "换碟失败，请检查光盘文件");
     INFO_LOG("WoPlay disc {} inserted={}", frame.index + 1, ok);
   }
   if (frame.action == WoSave || frame.action == WoLoad)
-    Transfer(menu.slots, menu.slots.selected, frame.index, frame.action == WoSave);
+    Transfer(menu.slots, menu.slots.selected, frame.index, frame.action == WoSave, preview.IsValid() ? &preview : nullptr);
   woplay_flush_core_logs();
   System::PauseSystem(false);
   INFO_LOG("WoPlay game resumed");

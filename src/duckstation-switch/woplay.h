@@ -13,6 +13,9 @@ unsigned RewindLimit();
 bool PauseRequested();
 bool Pause();
 void ShutdownMenu();
+void SetBIOS(std::string name);
+void MissingBIOS();
+void ShowBIOS();
 bool SwitchDisc(int direction, bool notify);
 void SelectBootDisc(std::string& path, unsigned& subimage);
 }

@@ -1985,6 +1985,11 @@ System::BootResult System::BootSystem(SystemBootParameters parameters, Error* er
   }
 
   // Switch subimage.
+#ifdef __SWITCH__
+  // A playlist can be edited between sessions. Only restore an index that still exists.
+  if (WoPlay::Active() && disc && parameters.media_subimage_index >= disc->GetSubImageCount())
+    parameters.media_subimage_index = 0;
+#endif
   if (disc && parameters.media_subimage_index != 0 && !disc->SwitchSubImage(parameters.media_subimage_index, error))
   {
     Error::AddPrefixFmt(error, "Failed to switch to subimage {} in '{}':\n", parameters.media_subimage_index,
