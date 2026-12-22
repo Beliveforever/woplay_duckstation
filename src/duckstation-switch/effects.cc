@@ -1,11 +1,11 @@
 #include "effects.h"
 #include "woplay/emulation/shader_stack.hpp"
 #include <cmath>
-#include "woplay/emulation/psx_layout.hpp"
+#include "woplay/emulation/display_frame.hpp"
 
 WoPlay::Frame WoPlay::ReadFrame(const char* value)
 {
-  const auto f = woplay::PsxFrame::read(value);
+  const auto f = woplay::DisplayFrame::read(value);
   return {f.x, f.y, f.width, f.height};
 }
 

@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "imgui_manager.h"
+#ifdef __SWITCH__
+#include "../duckstation-switch/woplay.h"
+#include "../../woplay-sdk/tools/cores/native/play_hud.hpp"
+#include "../../woplay-sdk/tools/cores/native/native_game.h"
+#endif
 #include "gpu_device.h"
 #include "image.h"
 #include "input_manager.h"
@@ -1154,6 +1159,10 @@ bool ImGuiManager::CreateFontAtlas(Error* error)
     return false;
   }
 
+#ifdef __SWITCH__
+  if (WoPlay::Active())
+    WoPlayHud::loadFonts(std::string(wo_module_dir()) + "/ui/assets/fonts/");
+#endif
   FullscreenUI::SetFont(s_state.text_font);
 
   DEV_LOG("Creating font atlas took {} ms", load_timer.GetTimeMilliseconds());
@@ -1408,6 +1417,14 @@ void ImGuiManager::DrawOSDMessages(Timer::Value current_time)
     }
 
     ++iter;
+#ifdef __SWITCH__
+    if (WoPlay::Active() && WoPlayHud::text)
+    {
+      if (show_messages || msg.type < OSDMessageType::Info)
+        WoPlayHud::notice(msg.title.c_str(), msg.text.c_str(), time_passed, msg.duration, msg.type == OSDMessageType::Error);
+      continue;
+    }
+#endif
 
     // Use larger icon when we have multiple lines.
     const bool use_large_icon = !msg.title.empty() && !msg.text.empty();

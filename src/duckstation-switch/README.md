@@ -1,4 +1,4 @@
-# DuckStation for Switch 1.0.5
+# DuckStation for Switch 1.0.6
 
 This Switch port supports WoPlay PS1 sessions and standalone launches. A direct game path in `argv[1]` takes priority. With no path the host opens a matching DuckStation session from WoPlay, or starts the standalone UI if no matching session exists.
 
@@ -26,7 +26,7 @@ The following CMake path options default to existing checkouts relative to this 
 
 ## Package and launch from WoPlay
 
-The build creates `build-nx/duckstation-switch-1.0.5.zip` and `build-nx/duckstation.nro`. Use the ZIP for WoPlay. The core requires a client with storage paths v1.
+The build creates `build-nx/duckstation-switch-1.0.6.zip` and `build-nx/duckstation.nro`. Use the ZIP for WoPlay. The core requires a client with storage paths v1.
 
 Install the complete module package through WoPlay. It includes settings, translations, menu assets and the NRO. Put your PS1 BIOS in `sdmc:/WoPlay/bios/duckstation/`. If this directory is missing or empty, the module uses an existing `sdmc:/WoPlay/system/duckstation/` directory. Launch WoPlay with full application memory and select DuckStation for a PlayStation game. WoPlay supplies the game path, profile, memory card directory and the directory for save states. Press ZL + ZR for the shared pause menu. A confirms and B goes back.
 
@@ -56,6 +56,8 @@ For a hardware pause failure, enable WoPlay file logging at Info or more verbose
 By default the core mirrors VRAM in software for reliable save state readbacks. This can cost CPU time. On exit the host releases menu and game resources, then schedules the session return program with the original ID through libnx. WoPlay handles the HOME flag for desktop sessions. Testing the NRO directly in Eden does not exercise an hbmenu chainload.
 
 ### Display and controls
+
+WoPlay shows the configured pause chord at startup (default ZL + ZR). Turn on Show FPS to see game frames, vertical refresh and emulation speed. Fast-forward has a separate indicator. Save and load notices identify the slot. When undo is enabled and available, double-tap ZL within three seconds of loading to undo.
 
 Choose Custom under Display > Aspect ratio and open the layout editor. Drag the game or its handles, or use the position and size controls. Confirm saves a normalized frame for this game. Cancel discards the draft. Selecting a standard aspect ratio keeps the saved custom frame for next time. The preview captures one paused image only when opening the editor. It does not resize the bezel or change save-state thumbnails.
 

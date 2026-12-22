@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "imgui_overlays.h"
+#ifdef __SWITCH__
+#include "../duckstation-switch/woplay.h"
+#include "../../woplay-sdk/tools/cores/native/play_hud.hpp"
+#include "../../woplay-sdk/tools/cores/native/native_game.h"
+#endif
 #include "cdrom.h"
 #include "controller.h"
 #include "core.h"
@@ -234,7 +239,17 @@ void ImGuiManager::RenderTextOverlays(const GPUBackend* gpu)
   const float margin = ImGuiManager::GetScreenMargin();
   const float spacing = ImCeil(5.0f * scale);
   float position_y = margin;
-  DrawPerformanceOverlay(gpu, position_y, scale, margin, spacing);
+#ifdef __SWITCH__
+  if (WoPlay::Active() && WoPlayHud::text)
+  {
+    WoPlayHud::begin(g_gpu_settings.display_show_fps, PerformanceCounters::GetFPS(), PerformanceCounters::GetVPS(),
+                     PerformanceCounters::GetEmulationSpeed(), System::IsFastForwardEnabled() || System::IsTurboEnabled(),
+                     System::GetTargetSpeed(),
+                     [] { return wo_option("Hotkeys/OpenPauseMenu", "ZL+ZR"); });
+  }
+  else
+#endif
+    DrawPerformanceOverlay(gpu, position_y, scale, margin, spacing);
   DrawMediaCaptureOverlay(position_y, scale, margin, spacing);
 
   if (g_gpu_settings.display_show_enhancements && !paused)

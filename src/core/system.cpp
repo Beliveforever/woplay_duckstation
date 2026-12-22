@@ -6542,9 +6542,14 @@ void System::UndoLoadState()
   Error error;
   if (!LoadStateFromBuffer(s_state.undo_load_state.value(), &error, IsPaused()))
   {
-    Host::AddIconOSDMessage(
-      OSDMessageType::Error, std::move(osd_key), ICON_EMOJI_WARNING, std::move(osd_title),
-      fmt::format(TRANSLATE_FS("System", "Failed to load undo state, restarting game.\n{}"), error.GetDescription()));
+#ifdef __SWITCH__
+    if (WoPlay::Active())
+      Host::AddKeyedOSDMessage(OSDMessageType::Error, "WoPlaySlot", "撤销读档失败，正在重新启动游戏");
+    else
+#endif
+      Host::AddIconOSDMessage(
+        OSDMessageType::Error, std::move(osd_key), ICON_EMOJI_WARNING, std::move(osd_title),
+        fmt::format(TRANSLATE_FS("System", "Failed to load undo state, restarting game.\n{}"), error.GetDescription()));
     s_state.undo_load_state.reset();
     Host::OnSystemUndoStateAvailabilityChanged(false, 0);
     ResetSystem();
@@ -6553,9 +6558,14 @@ void System::UndoLoadState()
 
   INFO_LOG("Loaded undo save state.");
 
-  Host::AddIconOSDMessage(OSDMessageType::Info, std::move(osd_key), ICON_FA_ARROW_ROTATE_LEFT, std::move(osd_title),
-                          fmt::format(TRANSLATE_FS("System", "Loaded undo save state created {}."),
-                                      Host::FormatRelativeDateTime(s_state.undo_load_state->timestamp, false, false)));
+#ifdef __SWITCH__
+  if (WoPlay::Active())
+    Host::AddKeyedOSDMessage(OSDMessageType::Quick, "WoPlaySlot", "已撤销读档");
+  else
+#endif
+    Host::AddIconOSDMessage(OSDMessageType::Info, std::move(osd_key), ICON_FA_ARROW_ROTATE_LEFT, std::move(osd_title),
+                            fmt::format(TRANSLATE_FS("System", "Loaded undo save state created {}."),
+                                        Host::FormatRelativeDateTime(s_state.undo_load_state->timestamp, false, false)));
 
   s_state.undo_load_state.reset();
   Host::OnSystemUndoStateAvailabilityChanged(false, 0);

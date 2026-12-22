@@ -20,6 +20,7 @@
 #include "common/path.h"
 #include "common/string_util.h"
 #include "native_game.h"
+#include "play_hud.hpp"
 #include "vulkan_pause.h"
 #include <algorithm>
 #include "state_slots.h"
@@ -74,7 +75,7 @@ void RequestPause(Action action)
     return;
   if (action == Action::Rewind && !System::GetAvailableRewindSlots())
   {
-    Host::AddOSDMessage(OSDMessageType::Quick, "No rewind points yet");
+    Host::AddOSDMessage(OSDMessageType::Quick, "暂无可用的回溯点");
     return;
   }
   pending = action;
@@ -251,19 +252,20 @@ namespace {
 bool Transfer(StateSlots& slots, WoStateMenu::Group group, int n, bool save)
 {
   const bool ok = save ? slots.Save(group, n) : slots.Load(group, n);
-  const char* label = group == WoStateMenu::Manual ? "Manual" : group == WoStateMenu::Auto ? "Auto" : "Cycle";
+  const char* label = group == WoStateMenu::Manual ? "即时存档" : group == WoStateMenu::Auto ? "自动存档" : "循环存档";
   if (!ok)
   {
-    Host::AddOSDMessage(OSDMessageType::Error, !n ? "No quick save yet" : save ? "Save failed" : "Load failed");
+    Host::AddKeyedOSDMessage(OSDMessageType::Error, "WoPlaySlot", !n ? "暂无快速存档" :
+                             fmt::format("{}失败  ·  {} {}", save ? "保存" : "读取", label, n));
     return false;
   }
-  std::string message = fmt::format("{} {} {}", save ? "Saved" : "Loaded", label, n);
+  std::string message = fmt::format("{}{}  ·  档位 {}", save ? "已保存" : "已读取", label, n);
   if (!save && System::CanUndoLoadState() && std::string_view(wo_option("undo_load_state", "true")) == "true")
   {
     first_press = {};
     held = (SwitchUndoTriggers() & 1) != 0;
     undo_deadline = Clock::now() + std::chrono::seconds(3);
-    message += "  |  ZL x2: Undo (3s)";
+    message += "  ·  3 秒内双击 ZL 撤销";
   }
   if (group != WoStateMenu::Auto || !save)
     Host::AddKeyedOSDMessage(OSDMessageType::Quick, "WoPlaySlot", std::move(message));
@@ -481,6 +483,7 @@ struct Menu
     VulkanDevice& gpu = VulkanDevice::GetInstance();
     INFO_LOG("WoPlay menu draining game submissions");
     woplay_flush_core_logs();
+    WoPlayHud::hintDone = true;
     VideoThread::GetGPUBackend()->FlushRender();
     auto* swap = static_cast<VulkanSwapChain*>(gpu.GetMainSwapChain());
     if (!swap || !swap->GetWidth() || !swap->GetHeight() || swap->GetImageCount() < 2)
@@ -620,6 +623,7 @@ bool Pause()
   {
     const auto target = System::GetRewindSlotMetadata(frame.index).frame_number;
     System::LoadRewindSlot(frame.index);
+    Host::AddKeyedOSDMessage(OSDMessageType::Quick, "WoPlaySlot", "已回溯到所选进度");
     INFO_LOG("WoPlay rewind slot {} target {} restored {}", frame.index, target, System::GetFrameNumber());
   }
   if (frame.changed)
