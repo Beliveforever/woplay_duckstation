@@ -54,6 +54,8 @@ The video thread flushes queued game draws, drains game work and uses the existi
 
 The custom layout editor samples the paused Vulkan display texture directly. Its image view covers the active VRAM region via normalized coordinates and forces the PS1 mask bit opaque. The menu releases the descriptor after its last submission, then the host destroys the view before restoring the game targets.
 
+Opening the WoPlay menu skips the native pause redraw while the menu owns presentation. The first slot access loads the index for this session. Saving, deleting, expanding and renaming slots update that index directly. Rewind screenshots are collected on the video thread when the timeline opens. The cheat list loads on first use in each pause.
+
 For a hardware pause failure, enable WoPlay file logging at Info or more verbose. Check the last pause request, game queue idle marker and first completed frame fence in `sdmc:/WoPlay/Fronter/logs/ps1/duckstation.log` (or `.log.previous` after one restart). The first layout edit in a menu session logs `PS1 layout preview begin` and `texture=1 presented=1` on success. Keep the game and BIOS out of the report.
 
 For multi-disc games, choose a different disc in the pause menu and confirm whether to keep playing or restart from that disc. Use the default swap without restarting at an in-game disc prompt. Loading a state and undoing a load use the image path and subimage recorded in the state. The drive is restored directly, without a simulated lid event or a reset. If the required image cannot be opened, the load fails and the current game is retained.

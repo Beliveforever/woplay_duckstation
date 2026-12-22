@@ -1978,7 +1978,8 @@ void CDROM::ExecuteCommand(void*, TickCount ticks)
   {
     case Command::Getstat:
     {
-      DEV_COLOR_LOG(StrongOrange, "Getstat    Stat=0x{:02X}", s_state.secondary_status.bits);
+      GENERIC_LOG(___LogChannel___, Log::Level::Trace, Log::Color::StrongOrange,
+                  "Getstat    Stat=0x{:02X}", s_state.secondary_status.bits);
 
       // if bit 0 or 2 is set, send an additional byte
       SendACKAndStat();
@@ -3694,9 +3695,10 @@ ALWAYS_INLINE_RELEASE void CDROM::ProcessDataSectorHeader(const u8* raw_sector)
 ALWAYS_INLINE_RELEASE void CDROM::ProcessDataSector(const u8* raw_sector, const CDImage::SubChannelQ& subq)
 {
   const u32 sb_num = (s_state.current_write_sector_buffer + 1) % NUM_SECTOR_BUFFERS;
-  DEV_COLOR_LOG(StrongMagenta, "DataSector {} LBA={} Mode={} Submode=0x{:02X} Buffer={}",
-                LBAToMSFString(s_state.current_lba), s_state.current_lba, s_state.last_sector_header.sector_mode,
-                ZeroExtend32(s_state.last_sector_subheader.submode.bits), sb_num);
+  GENERIC_LOG(___LogChannel___, Log::Level::Trace, Log::Color::StrongMagenta,
+              "DataSector {} LBA={} Mode={} Submode=0x{:02X} Buffer={}",
+              LBAToMSFString(s_state.current_lba), s_state.current_lba, s_state.last_sector_header.sector_mode,
+              ZeroExtend32(s_state.last_sector_subheader.submode.bits), sb_num);
 
   if (s_state.mode.xa_enable && s_state.last_sector_header.sector_mode == 2)
   {
@@ -4007,9 +4009,10 @@ ALWAYS_INLINE_RELEASE void CDROM::ProcessCDDASector(const u8* raw_sector, const 
                                                     bool subq_valid)
 {
   // For CDDA sectors, the whole sector contains the audio data.
-  DEV_COLOR_LOG(StrongMagenta, "CDDASector {} LBA={} Track={:02x} Index={:02x} Rel={:02x}:{:02x}:{:02x} Ctrl={:02x}",
-                LBAToMSFString(s_state.current_lba), s_state.current_lba, subq.track_number_bcd, subq.index_number_bcd,
-                subq.relative_minute_bcd, subq.relative_second_bcd, subq.relative_frame_bcd, subq.control_bits);
+  GENERIC_LOG(___LogChannel___, Log::Level::Trace, Log::Color::StrongMagenta,
+              "CDDASector {} LBA={} Track={:02x} Index={:02x} Rel={:02x}:{:02x}:{:02x} Ctrl={:02x}",
+              LBAToMSFString(s_state.current_lba), s_state.current_lba, subq.track_number_bcd, subq.index_number_bcd,
+              subq.relative_minute_bcd, subq.relative_second_bcd, subq.relative_frame_bcd, subq.control_bits);
 
   // The reporting doesn't happen if we're reading with the CDDA mode bit set.
   if (s_state.drive_state == DriveState::Playing && s_state.mode.report_audio && subq_valid)

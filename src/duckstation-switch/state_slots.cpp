@@ -49,7 +49,7 @@ StateSlots::Row StateSlots::MakeRow(Group g, int n) const
 
 StateSlots::StateSlots(const char* directory) : dir(directory), index(Path::Combine(dir, "slots.ini"))
 {
-  System::FlushSaveStates();
+  // WoPlay saves wait for their completion callback before returning to play.
   Error error;
   if (FileSystem::FileExists(index.GetPath().c_str()) && !index.Load(&error))
   {
@@ -85,24 +85,31 @@ StateSlots::StateSlots(const char* directory) : dir(directory), index(Path::Comb
       const auto it = times.find(row.key + ".sav");
       if (it == times.end())
         continue;
-      row.occupied = true;
-      const std::time_t when = index.GetUIntValue("time", key, static_cast<u32>(std::max<std::time_t>(0, it->second)));
-      row.order = StringUtil::FromChars<u64>(index.GetStringViewValue("order", key)).value_or(u64(when) * 1000);
-      sequence = std::max(sequence, row.order);
-      std::tm local{};
-      char text[40];
-      if (when && localtime_r(&when, &local) && std::strftime(text, sizeof(text), multi ? "%y-%m-%d %H:%M" : "%Y-%m-%d %H:%M:%S", &local))
-        row.date = text;
-      if (multi)
-      {
-        unsigned subimage = index.GetUIntValue("subimage", key, 0);
-        auto media = index.GetStringValue("media", key);
-        if (media.empty())
-          media = StateMedia(row.path.c_str(), subimage); // Existing .sav, header only.
-        const unsigned disc = DiscNumber(media, subimage);
-        row.date = fmt::format("{} · {}", disc ? fmt::format("光盘 {}", disc) : "光盘未知", row.date);
-      }
+      ReadSlot(row, static_cast<u32>(std::max<std::time_t>(0, it->second)), multi);
     }
+  }
+}
+
+void StateSlots::ReadSlot(Row& row, u32 fallback_time, bool multi)
+{
+  const char* key = row.key.c_str();
+  row.date.clear();
+  row.occupied = true;
+  const std::time_t when = index.GetUIntValue("time", key, fallback_time);
+  row.order = StringUtil::FromChars<u64>(index.GetStringViewValue("order", key)).value_or(u64(when) * 1000);
+  sequence = std::max(sequence, row.order);
+  std::tm local{};
+  char text[40];
+  if (when && localtime_r(&when, &local) && std::strftime(text, sizeof(text), multi ? "%y-%m-%d %H:%M" : "%Y-%m-%d %H:%M:%S", &local))
+    row.date = text;
+  if (multi)
+  {
+    unsigned subimage = index.GetUIntValue("subimage", key, 0);
+    auto media = index.GetStringValue("media", key);
+    if (media.empty())
+      media = StateMedia(row.path.c_str(), subimage); // Existing .sav, header only.
+    const unsigned disc = DiscNumber(media, subimage);
+    row.date = fmt::format("{} · {}", disc ? fmt::format("光盘 {}", disc) : "光盘未知", row.date);
   }
 }
 
@@ -211,6 +218,7 @@ bool StateSlots::Save(Group g, int n, Image* preview)
     index.DeleteValue("subimage", row.key.c_str());
   }
   const bool indexed = Commit();
+  ReadSlot(row, now, HasMultipleDiscs());
   // Reuse the screenshot already in this exact state, with no second Vulkan readback.
   const auto state = System::GetExtendedSaveStateInfo(row.path.c_str(), &error);
   if (!state || !state->screenshot.IsValid() || !state->screenshot.SaveToFile(row.preview.c_str(), 90, &error))

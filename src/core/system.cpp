@@ -1848,8 +1848,17 @@ void System::PauseSystem(bool paused)
 
   s_state.state = (paused ? State::Paused : State::Running);
   SPU::GetOutputStream().SetPaused(paused);
-  VideoThread::RunOnThread(
-    [paused]() { VideoThread::SetRunIdleReason(VideoThread::RunIdleReason::SystemPaused, paused); });
+  // The WoPlay pause menu owns presentation. Don't wake the native idle renderer for pending OSDs.
+#ifdef __SWITCH__
+  const bool menu_pause = paused && WoPlay::PauseRequested();
+#else
+  constexpr bool menu_pause = false;
+#endif
+  if (!menu_pause)
+  {
+    VideoThread::RunOnThread(
+      [paused]() { VideoThread::SetRunIdleReason(VideoThread::RunIdleReason::SystemPaused, paused); });
+  }
 
   if (paused)
   {
@@ -1865,7 +1874,8 @@ void System::PauseSystem(bool paused)
 
     Host::OnSystemPaused();
     UpdateDisplayVSync();
-    VideoThread::PresentCurrentFrame();
+    if (!menu_pause)
+      VideoThread::PresentCurrentFrame();
   }
   else
   {

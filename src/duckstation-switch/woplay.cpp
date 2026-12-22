@@ -31,6 +31,7 @@
 #include "util/imgui_manager.h"
 #include <chrono>
 #include <map>
+#include <optional>
 
 LOG_CHANNEL(Host);
 extern "C" bool SwitchRunning();
@@ -99,11 +100,12 @@ void RequestPause(Action action)
   pending = action;
   INFO_LOG("WoPlay pause requested ({})", static_cast<int>(action));
   woplay_flush_core_logs();
+  requested = true;
   System::PauseSystem(true);
   requested = System::IsPaused();
 }
 
-bool PauseRequested() { return std::exchange(requested, false); }
+bool PauseRequested() { return requested; }
 
 static std::vector<std::string> Bindings(std::string_view value, bool second_pad = false)
 {
@@ -376,12 +378,33 @@ bool SwitchDisc(int direction, bool notify)
 }
 
 namespace {
-struct Menu
+// The core and menu use the same index, one at a time, for this game's session.
+std::optional<StateSlots> session_slots;
+
+StateSlots& Slots()
+{
+  if (!session_slots)
+  {
+    INFO_LOG("WoPlay slot index loading");
+    woplay_flush_core_logs();
+    session_slots.emplace(wo_state_dir());
+    INFO_LOG("WoPlay slot index ready");
+    woplay_flush_core_logs();
+  }
+  return *session_slots;
+}
+
+struct Menu final : WoStateMenu
 {
   WoPauseFrame frame{};
-  StateSlots slots{wo_state_dir()};
-  std::vector<WoStateMenu::Point> points;
-  std::string binding;
+  std::vector<Point> rewind_points;
+  std::string rewind_binding;
+
+  int capacity(Group g) const override { return Slots().capacity(g); }
+  Entry entry(Group g, int n) const override { return Slots().entry(g, n); }
+  void renameSlot(Group g, int n, const char* title) override { Slots().renameSlot(g, n, title); }
+  void expand(Group g) override { Slots().expand(g); }
+  void erase(Group g, int n) override { Slots().erase(g, n); }
   bool presented = false;
   bool preview_presented = false;
   VkImageView preview_view = VK_NULL_HANDLE;
@@ -428,6 +451,8 @@ struct Menu
     const std::string& serial = System::GetGameSerial();
     if (serial.empty())
       return;
+    INFO_LOG("WoPlay cheats loading");
+    woplay_flush_core_logs();
     codes = Cheats::GetCodeInfoList(serial, System::GetGameHash(), true, true, true);
     auto ini = System::GetGameSettingsInterface(System::GetGameDatabaseEntry(), serial, true);
     enabled = ini->GetStringList("Cheats", "Enable");
@@ -441,6 +466,8 @@ struct Menu
     }
     frame.cheats = cheats.data();
     frame.cheatCount = static_cast<unsigned>(cheats.size());
+    INFO_LOG("WoPlay cheats ready: {}", cheats.size());
+    woplay_flush_core_logs();
   }
 
   static int AddCheat(void* ptr, const char* name, const char* body)
@@ -534,35 +561,40 @@ struct Menu
       frame.discs = discs.data();
       frame.discCount = discs.size();
     }
-    frame.stateMenu = &slots;
-    slots.slotBytes = static_cast<unsigned>(System::GetRewindSlotSize());
-    slots.budgetBytes = rewind_mb * 1024 * 1024;
-    slots.direct = pending == Action::Rewind;
-    binding = wo_option("Hotkeys/Rewind", "None");
-    slots.binding = binding.c_str();
-    const u32 count = System::GetAvailableRewindSlots();
-    if (count)
-    {
-      VideoThread::RunOnThreadAndSync([] { System::FlushRewindScreenshots(); });
-      const double fps = std::max(1.0f, System::GetVideoFrameRate());
-      const u32 current = System::GetFrameNumber();
-      points.reserve(count);
-      for (u32 i = 0; i < count; i++)
-      {
-        const auto& md = System::GetRewindSlotMetadata(i);
-        const double age = static_cast<u32>(current - md.frame_number) / fps;
-        points.push_back({age, md.screenshot_width, md.screenshot_height,
-                          reinterpret_cast<const uint8_t*>(md.screenshot_data.data())});
-      }
-      slots.points = points.data();
-      slots.count = count;
-      INFO_LOG("WoPlay rewind {}/{} points at frame {}", count, System::GetRewindSlotCount(), current);
-    }
+    frame.stateMenu = this;
+    slotBytes = static_cast<unsigned>(System::GetRewindSlotSize());
+    budgetBytes = rewind_mb * 1024 * 1024;
+    direct = pending == Action::Rewind;
+    rewind_binding = wo_option("Hotkeys/Rewind", "None");
+    binding = rewind_binding.c_str();
+    count = System::GetAvailableRewindSlots();
     frame.hasCheats = !System::GetGameSerial().empty();
     frame.cheatContext = this;
+    frame.prepareCheats = [](void* owner) { static_cast<Menu*>(owner)->ReadCheats(); };
     frame.addLocalCode = AddCheat;
     frame.importCheats = Import;
-    ReadCheats();
+  }
+
+  void prepareRewind() override
+  {
+    // The Vulkan menu already runs on the video thread. Never post to it and wait here.
+    DebugAssert(VideoThread::IsOnThread());
+    INFO_LOG("WoPlay rewind previews loading: {}", count);
+    woplay_flush_core_logs();
+    System::FlushRewindScreenshots();
+    const double fps = std::max(1.0f, System::GetVideoFrameRate());
+    const u32 current = System::GetFrameNumber();
+    rewind_points.reserve(count);
+    for (u32 i = 0; i < count; ++i)
+    {
+      const auto& md = System::GetRewindSlotMetadata(i);
+      const double age = static_cast<u32>(current - md.frame_number) / fps;
+      rewind_points.push_back({age, md.screenshot_width, md.screenshot_height,
+                               reinterpret_cast<const uint8_t*>(md.screenshot_data.data())});
+    }
+    points = rewind_points.data();
+    INFO_LOG("WoPlay rewind previews ready: {} at frame {}", count, current);
+    woplay_flush_core_logs();
   }
 
   bool Present(void (*draw)(VkCommandBuffer, void*), void* data)
@@ -652,6 +684,7 @@ struct Menu
 
 bool Pause()
 {
+  requested = false;
   wo_game_frame(0);
   undo_deadline = {};
   if (pending == Action::QuickSave || pending == Action::QuickLoad || pending == Action::Undo)
@@ -664,13 +697,13 @@ bool Pause()
         System::UndoLoadState();
         const unsigned disc = CurrentDiscNumber();
         if (disc && disc != previous)
-          StateSlots(wo_state_dir()).RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
+          Slots().RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
         INFO_LOG("WoPlay undo load frame {} disc {} -> {}", System::GetFrameNumber(), previous, disc);
       }
     }
     else
     {
-      StateSlots slots(wo_state_dir());
+      auto& slots = Slots();
       const bool save = pending == Action::QuickSave;
       Transfer(slots, WoStateMenu::Cycle, slots.Pick(WoStateMenu::Cycle, save), save);
     }
@@ -699,6 +732,8 @@ bool Pause()
   const auto previous_options = CoreOptions();
   Menu menu;
   menu.Prepare();
+  INFO_LOG("WoPlay menu prepared, submitting to video thread");
+  woplay_flush_core_logs();
   auto& frame = menu.frame;
   bool initialized = false;
   for (;;)
@@ -765,14 +800,14 @@ bool Pause()
   if (frame.action == WoExit)
   {
     if (menu.discs.size() > 1 && CDROM::HasMedia())
-      menu.slots.RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
+      Slots().RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
     if (std::string_view(wo_option("save_on_exit", "true")) != "true")
       return false;
 
-    const int slot = menu.slots.Pick(WoStateMenu::Auto, true);
+    const int slot = Slots().Pick(WoStateMenu::Auto, true);
     INFO_LOG("WoPlay exit saving auto-{}", slot);
     woplay_flush_core_logs();
-    const bool saved = menu.slots.Save(WoStateMenu::Auto, slot, &preview);
+    const bool saved = Slots().Save(WoStateMenu::Auto, slot, &preview);
     INFO_LOG("WoPlay exit saved={}", saved);
     woplay_flush_core_logs();
     if (saved || !SwitchRunning())
@@ -831,12 +866,12 @@ bool Pause()
     Host::AddKeyedOSDMessage(ok ? OSDMessageType::Quick : OSDMessageType::Error, "DiscInserted",
                              ok ? fmt::format("已切换至光盘 {}", frame.index + 1) : "换碟失败，请检查光盘文件");
     if (ok)
-      menu.slots.RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
+      Slots().RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
     restart = ok && frame.action == WoDiscRestart;
     INFO_LOG("WoPlay disc {} inserted={} restart={}", frame.index + 1, ok, restart);
   }
   if (frame.action == WoSave || frame.action == WoLoad)
-    Transfer(menu.slots, menu.slots.selected, frame.index, frame.action == WoSave, preview.IsValid() ? &preview : nullptr);
+    Transfer(Slots(), menu.selected, frame.index, frame.action == WoSave, preview.IsValid() ? &preview : nullptr);
   if (restart)
   {
     INFO_LOG("WoPlay reset begin, paused={} disc={}", System::IsPaused(), CurrentDiscNumber());
@@ -855,6 +890,7 @@ bool Pause()
 void ShutdownMenu()
 {
   VideoThread::RunOnThreadAndSync([] { wo_glass_shutdown(); });
+  session_slots.reset();
 }
 } // namespace WoPlay
 

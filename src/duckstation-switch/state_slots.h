@@ -10,15 +10,18 @@ class Image;
 namespace WoPlay {
 unsigned CurrentDiscNumber();
 
-class StateSlots final : public WoStateMenu
+class StateSlots final
 {
 public:
+  using Group = WoStateMenu::Group;
+  using Entry = WoStateMenu::Entry;
+  using enum WoStateMenu::Group;
   explicit StateSlots(const char* directory);
-  int capacity(Group g) const override { return static_cast<int>(rows[g].size()); }
-  Entry entry(Group g, int n) const override;
-  void renameSlot(Group g, int n, const char* title) override;
-  void expand(Group g) override;
-  void erase(Group g, int n) override;
+  int capacity(Group g) const { return static_cast<int>(rows[g].size()); }
+  Entry entry(Group g, int n) const;
+  void renameSlot(Group g, int n, const char* title);
+  void expand(Group g);
+  void erase(Group g, int n);
   int Pick(Group g, bool writing) const;
   bool Save(Group g, int n, Image* preview = nullptr);
   bool Load(Group g, int n);
@@ -33,6 +36,7 @@ private:
   };
 
   Row MakeRow(Group g, int n) const;
+  void ReadSlot(Row& row, u32 fallback_time, bool multi);
   bool Commit();
   std::string dir;
   INISettingsInterface index;

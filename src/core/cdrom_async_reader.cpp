@@ -347,7 +347,8 @@ bool CDROMAsyncReader::ReadSectorIntoBuffer(std::unique_lock<Threading::Mutex>& 
   {
     const double read_time = timer.GetTimeMilliseconds();
     if (read_time > 1.0f) [[unlikely]]
-      DEV_LOG("Read LBA {} took {:.2f} msec", buffer.lba, read_time);
+      GENERIC_LOG(___LogChannel___, Log::Level::Trace, Log::Color::Default,
+                  "Read LBA {} took {:.2f} msec", buffer.lba, read_time);
   }
   else
   {
@@ -386,7 +387,8 @@ void CDROMAsyncReader::ReadSectorNonThreaded(CDImage::LBA lba)
   {
     const double read_time = timer.GetTimeMilliseconds();
     if (read_time > 1.0f) [[unlikely]]
-      DEV_LOG("Read LBA {} took {:.2f} msec", buffer.lba, read_time);
+      GENERIC_LOG(___LogChannel___, Log::Level::Trace, Log::Color::Default,
+                  "Read LBA {} took {:.2f} msec", buffer.lba, read_time);
   }
   else
   {
