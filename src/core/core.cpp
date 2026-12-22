@@ -4,6 +4,7 @@
 #include "core.h"
 #ifdef __SWITCH__
 #include "duckstation-switch/woplay.h"
+#include <filesystem>
 #endif
 #include "achievements.h"
 #include "achievements_private.h"
@@ -162,9 +163,17 @@ bool Core::SetDataRoot(Error* error)
   }
 
 #ifdef __SWITCH__
-  EmuFolders::DataRoot = WoPlay::Active() ? "sdmc:/WoPlay/system/duckstation/runtime" : "sdmc:/switch/duckstation";
-  if (WoPlay::Active() && !FileSystem::EnsureDirectoryExists(EmuFolders::DataRoot.c_str(), false, error))
-    return false;
+  if (WoPlay::Active())
+  {
+    // Firmware lives under bios/ps1, so a new installation may have no system/duckstation yet.
+    EmuFolders::DataRoot = "sdmc:/WoPlay/system/duckstation/runtime";
+    std::error_code ec;
+    std::filesystem::create_directories(EmuFolders::DataRoot, ec);
+    if (ec)
+      Error::SetStringFmt(error, "Failed to create {}: {}", EmuFolders::DataRoot, ec.message());
+    return !ec;
+  }
+  EmuFolders::DataRoot = "sdmc:/switch/duckstation";
 #elif defined(_WIN32)
 
   // On Windows, we want to use %APPDATA%\DuckStation for data, and %LOCALAPPDATA%\DuckStation for cache.
