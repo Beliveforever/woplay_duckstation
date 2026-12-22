@@ -4,6 +4,7 @@
 #include "settings.h"
 #ifdef __SWITCH__
 #include "duckstation-switch/jit.h"
+#include <filesystem>
 #endif
 #include "achievements.h"
 #include "cheats.h"
@@ -3083,7 +3084,15 @@ void EmuFolders::EnsureFoldersExist()
   EnsureFolderExists(MemoryCards);
   EnsureFolderExists(Patches);
   EnsureFolderExists(SaveStates);
+#ifdef __SWITCH__
+  // The per-game screenshot folder may be the first one created for this player and system.
+  std::error_code ec;
+  std::filesystem::create_directories(Screenshots, ec);
+  if (ec)
+    ERROR_LOG("Failed to create directory {}: {}", Screenshots, ec.message());
+#else
   EnsureFolderExists(Screenshots);
+#endif
   EnsureFolderExists(Shaders);
   EnsureFolderExists(Path::Combine(Shaders, "reshade"));
   EnsureFolderExists(Path::Combine(Shaders, "reshade" FS_OSPATH_SEPARATOR_STR "Shaders"));

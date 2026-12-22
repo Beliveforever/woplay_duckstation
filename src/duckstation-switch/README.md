@@ -58,6 +58,8 @@ For a hardware pause failure, enable WoPlay file logging at Info or more verbose
 
 For multi-disc games, choose a different disc in the pause menu and confirm whether to keep playing or restart from that disc. Use the default swap without restarting at an in-game disc prompt. Loading a state and undoing a load use the image path and subimage recorded in the state. The drive is restored directly, without a simulated lid event or a reset. If the required image cannot be opened, the load fails and the current game is retained.
 
+The pause menu resets the emulated devices before resuming. In-memory undo snapshots retain the emulated state without a second GPU screenshot. Disk saves keep their previews.
+
 By default the core mirrors VRAM in software for reliable save state readbacks. This can cost CPU time. On exit the host releases menu and game resources, then schedules the session return program with the original ID through libnx. WoPlay handles the HOME flag for desktop sessions. Testing the NRO directly in Eden does not exercise an hbmenu chainload.
 
 ### Display and controls

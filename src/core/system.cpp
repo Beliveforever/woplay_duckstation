@@ -4,6 +4,7 @@
 #include "system.h"
 #ifdef __SWITCH__
 #include "duckstation-switch/woplay.h"
+extern "C" void woplay_flush_core_logs();
 #endif
 #include "achievements.h"
 #include "bios.h"
@@ -257,7 +258,7 @@ static bool LoadStateBufferFromFile(SaveStateBuffer* buffer, std::FILE* fp, Erro
                                     bool read_media_path, bool read_screenshot, bool read_data);
 static bool ReadAndDecompressStateData(std::FILE* fp, std::span<u8> dst, u32 file_offset, size_t compressed_size,
                                        SAVE_STATE_HEADER::CompressionType method, Error* error);
-static bool SaveStateToBuffer(SaveStateBuffer* buffer, Error* error, u32 screenshot_size = 256);
+static bool SaveStateToBuffer(SaveStateBuffer* buffer, Error* error, u32 screenshot_size);
 static bool SaveStateBufferToFile(const SaveStateBuffer& buffer, std::FILE* fp, Error* error,
                                   SaveStateCompressionMode compression_mode);
 static u32 CompressAndWriteStateData(std::FILE* fp, std::span<const u8> src, SaveStateCompressionMode method,
@@ -1738,6 +1739,10 @@ void System::ResetSystem()
   }
 
   SaveUndoLoadState();
+#ifdef __SWITCH__
+  if (WoPlay::Active())
+    woplay_flush_core_logs();
+#endif
   ClearMemorySaveStates(false, false);
 
   // Patches that need a restart are enabled or disabled on reset, which can change the memory size.
@@ -3974,7 +3979,7 @@ void System::FlushSaveStates()
     s_state.outstanding_save_state_tasks.wait(outstanding, std::memory_order_acquire);
 }
 
-bool System::SaveStateToBuffer(SaveStateBuffer* buffer, Error* error, u32 screenshot_size /* = 256 */)
+bool System::SaveStateToBuffer(SaveStateBuffer* buffer, Error* error, u32 screenshot_size)
 {
   buffer->title = s_state.running_game_title;
   buffer->serial = s_state.running_game_serial;
@@ -6640,7 +6645,13 @@ bool System::SaveUndoLoadState()
     s_state.undo_load_state.emplace();
 
   Error error;
-  if (!SaveStateToBuffer(&s_state.undo_load_state.value(), &error))
+  u32 screenshot_size = 256;
+#ifdef __SWITCH__
+  // WoPlay never displays an undo thumbnail. Avoid reading the GPU again after the menu handoff.
+  if (WoPlay::Active())
+    screenshot_size = 0;
+#endif
+  if (!SaveStateToBuffer(&s_state.undo_load_state.value(), &error, screenshot_size))
   {
     Host::AddOSDMessage(
       OSDMessageType::Error,

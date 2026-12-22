@@ -837,12 +837,17 @@ bool Pause()
   }
   if (frame.action == WoSave || frame.action == WoLoad)
     Transfer(menu.slots, menu.slots.selected, frame.index, frame.action == WoSave, preview.IsValid() ? &preview : nullptr);
+  if (restart)
+  {
+    INFO_LOG("WoPlay reset begin, paused={} disc={}", System::IsPaused(), CurrentDiscNumber());
+    woplay_flush_core_logs();
+    System::ResetSystem();
+    INFO_LOG("WoPlay reset complete, paused={}", System::IsPaused());
+  }
   woplay_flush_core_logs();
   System::PauseSystem(false);
   INFO_LOG("WoPlay game resumed");
   woplay_flush_core_logs();
-  if (restart)
-    System::ResetSystem();
   wo_game_frame(1);
   return true;
 }
