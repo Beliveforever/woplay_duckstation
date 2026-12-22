@@ -3,7 +3,7 @@
   "biosBySystem": true,
   "name": "DuckStation",
   "nro": "duckstation.nro",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "storagePathsVersion": 1,
   "settings": "../../config/cores/duckstation/settings.json",
   "system_dir": "duckstation",

@@ -1,4 +1,4 @@
-# DuckStation for Switch 1.0.6
+# DuckStation for Switch 1.0.7
 
 This Switch port supports WoPlay PS1 sessions and standalone launches. A direct game path in `argv[1]` takes priority. With no path the host opens a matching DuckStation session from WoPlay, or starts the standalone UI if no matching session exists.
 
@@ -26,7 +26,7 @@ The following CMake path options default to existing checkouts relative to this 
 
 ## Package and launch from WoPlay
 
-The build creates `build-nx/duckstation-switch-1.0.6.zip` and `build-nx/duckstation.nro`. Use the ZIP for WoPlay. The core requires a client with storage paths v1.
+The build creates `build-nx/duckstation-switch-1.0.7.zip` and `build-nx/duckstation.nro`. Use the ZIP for WoPlay. The core requires a client with storage paths v1.
 
 Install the complete module package through WoPlay. It includes settings, translations, menu assets and the NRO. Put your PS1 BIOS in `sdmc:/WoPlay/bios/ps1/`. Existing BIOS files are imported without overwriting local files. Launch WoPlay with full application memory and select DuckStation for a PlayStation game. WoPlay supplies the game path, profile, memory card directory and the directory for save states. Press ZL + ZR for the shared pause menu. A confirms and B goes back.
 
