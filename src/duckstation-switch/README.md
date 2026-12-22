@@ -57,7 +57,7 @@ By default the core mirrors VRAM in software for reliable save state readbacks. 
 
 ### Display and controls
 
-WoPlay shows the configured pause chord at startup (default ZL + ZR). Turn on Show FPS to see game frames, vertical refresh and emulation speed. Fast-forward has a separate indicator. Save and load notices identify the slot. When undo is enabled and available, double-tap ZL within three seconds of loading to undo.
+WoPlay shows the configured pause chord at startup (default ZL + ZR). Show FPS uses DuckStation's native performance overlay. Fast-forward has a separate indicator. Save and load notices identify the slot. When undo is enabled and available, double-tap ZL within three seconds of loading to undo.
 
 Choose Custom under Display > Aspect ratio and open the layout editor. Drag the game or its handles, or use the position and size controls. Confirm saves a normalized frame for this game. Cancel discards the draft. Selecting a standard aspect ratio keeps the saved custom frame for next time. The preview captures one paused image only when opening the editor. It does not resize the bezel or change save-state thumbnails.
 

@@ -242,14 +242,12 @@ void ImGuiManager::RenderTextOverlays(const GPUBackend* gpu)
 #ifdef __SWITCH__
   if (WoPlay::Active() && WoPlayHud::text)
   {
-    WoPlayHud::begin(g_gpu_settings.display_show_fps, PerformanceCounters::GetFPS(), PerformanceCounters::GetVPS(),
-                     PerformanceCounters::GetEmulationSpeed(), System::IsFastForwardEnabled() || System::IsTurboEnabled(),
-                     System::GetTargetSpeed(),
+    WoPlayHud::begin(System::IsFastForwardEnabled() || System::IsTurboEnabled(), System::GetTargetSpeed(),
+                     g_gpu_settings.display_show_fps || g_gpu_settings.display_show_speed,
                      [] { return wo_option("Hotkeys/OpenPauseMenu", "ZL+ZR"); });
   }
-  else
 #endif
-    DrawPerformanceOverlay(gpu, position_y, scale, margin, spacing);
+  DrawPerformanceOverlay(gpu, position_y, scale, margin, spacing);
   DrawMediaCaptureOverlay(position_y, scale, margin, spacing);
 
   if (g_gpu_settings.display_show_enhancements && !paused)
@@ -575,6 +573,11 @@ void ImGuiManager::DrawPerformanceOverlay(const GPUBackend* gpu, float& position
   if (!paused && g_gpu_settings.display_show_frame_times)
     DrawFrameTimeOverlay(position_y, scale, margin, spacing);
 
+#ifdef __SWITCH__
+  // The WoPlay fast-forward badge already indicates turbo mode.
+  if (WoPlay::Active() && WoPlayHud::text && (System::IsFastForwardEnabled() || System::IsTurboEnabled()))
+    return;
+#endif
   if (g_gpu_settings.display_show_status_indicators)
     DrawStatusIndicators(dl, position_y, ui_font, status_size, rbound, text, paused);
 

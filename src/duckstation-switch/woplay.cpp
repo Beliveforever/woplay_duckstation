@@ -22,6 +22,8 @@
 #include "native_game.h"
 #include "play_hud.hpp"
 #include "vulkan_pause.h"
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gamepad.h>
 #include <algorithm>
 #include "state_slots.h"
 #include "util/imgui_manager.h"
@@ -610,6 +612,16 @@ bool Pause()
       break;
     menu.Toggle(frame.index);
   }
+  // The menu reads libnx while the game polls SDL. Consume presses sampled
+  // during the menu, keeping releases and device changes in the SDL queue.
+  SDL_PumpEvents();
+  SDL_FilterEvents([](void*, SDL_Event* event) {
+    if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event->type == SDL_EVENT_JOYSTICK_BUTTON_DOWN)
+      return false;
+    if (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && event->gaxis.axis >= SDL_GAMEPAD_AXIS_LEFT_TRIGGER)
+      return event->gaxis.value == 0;
+    return true;
+  }, nullptr);
   if (frame.action == WoExit)
   {
     if (std::string_view(wo_option("save_on_exit", "true")) == "true" &&
