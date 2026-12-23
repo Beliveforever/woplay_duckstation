@@ -1291,22 +1291,17 @@ bool FileSystem::AtomicRenamedFileDeleter::commit(std::FILE* fp, Error* error)
     return false;
   }
 
+  // A buffered write can first report disk-full on close. Cleaning up
+  // the temporary file must not turn a failed write into a successful save.
   if (std::fclose(fp) != 0)
-  {
     Error::SetErrno(error, "fclose() failed: ", errno);
-    m_final_path.clear();
-  }
-
-  // Should not have been discarded.
-  if (!m_final_path.empty())
-  {
-    return RenamePath(m_temp_path.c_str(), m_final_path.c_str(), error);
-  }
-  else
-  {
+  else if (m_final_path.empty())
     Error::SetStringView(error, "File has already been discarded.");
-    return DeleteFile(m_temp_path.c_str(), error);
-  }
+  else
+    return RenamePath(m_temp_path.c_str(), m_final_path.c_str(), error);
+
+  DeleteFile(m_temp_path.c_str());
+  return false;
 }
 
 void FileSystem::AtomicRenamedFileDeleter::discard()
