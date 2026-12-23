@@ -76,7 +76,8 @@ void GameFrameSubmitted()
 {
   if (!awaiting_frame.load(std::memory_order_relaxed))
     return;
-  INFO_LOG("WoPlay #{} first game frame submitted", awaiting_frame.exchange(0, std::memory_order_relaxed));
+  const unsigned id = awaiting_frame.exchange(0, std::memory_order_relaxed);
+  INFO_LOG("WoPlay #{} first game frame submitted", id);
   woplay_flush_core_logs();
 }
 
@@ -327,9 +328,33 @@ void Configure(SettingsInterface& si)
 }
 
 namespace {
+// Capture on the core thread while the game's targets are bound. An empty
+// image means capture failed, not a request for a second GPU readback.
+static Image CapturePreview()
+{
+  TraceSave("preview begin");
+  const auto start = Clock::now();
+  Image preview;
+  Error error;
+  if (!GPUBackend::RenderScreenshotToBuffer(256, 256, false, true, &preview, &error))
+    preview.Invalidate();
+  else if (preview.GetFormat() != ImageFormat::RGBA8)
+    preview = preview.ConvertToRGBA8(&error).value_or(Image{});
+  if (!preview.IsValid())
+    WARNING_LOG("WoPlay preview unavailable: {}", error.GetDescription());
+  VERBOSE_LOG("WoPlay preview took {:.2f} ms", std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+  return preview;
+}
+
 bool Transfer(StateSlots& slots, WoStateMenu::Group group, int n, bool save, Image* preview = nullptr)
 {
-  const bool ok = save ? slots.Save(group, n, preview) : slots.Load(group, n);
+  Image captured;
+  if (save && !preview)
+  {
+    captured = CapturePreview();
+    preview = &captured;
+  }
+  const bool ok = save ? slots.Save(group, n, *preview) : slots.Load(group, n);
   const char* label = group == WoStateMenu::Manual ? "即时存档" : group == WoStateMenu::Auto ? "自动存档" : "循环存档";
   if (!ok)
   {
@@ -740,20 +765,9 @@ bool Pause()
   INFO_LOG("Opening WoPlay pause menu");
   // Capture the paused game while its render targets are still bound. The exit
   // path must not read the swap chain after destroying the menu's descriptors.
-  Image preview;
+  std::optional<Image> preview;
   if (std::string_view(wo_option("save_on_exit", "true")) == "true")
-  {
-    Error error;
-    if (GPUBackend::RenderScreenshotToBuffer(256, 256, false, true, &preview, &error))
-    {
-      if (preview.GetFormat() != ImageFormat::RGBA8)
-        preview = preview.ConvertToRGBA8(&error).value_or(Image{});
-    }
-    else
-      WARNING_LOG("WoPlay preview: {}", error.GetDescription());
-    INFO_LOG("WoPlay paused preview ready={}", preview.IsValid());
-    woplay_flush_core_logs();
-  }
+    preview = CapturePreview();
   const auto previous_options = CoreOptions();
   Menu menu;
   menu.Prepare();
@@ -832,7 +846,10 @@ bool Pause()
     const int slot = Slots().Pick(WoStateMenu::Auto, true);
     INFO_LOG("WoPlay exit saving auto-{}", slot);
     woplay_flush_core_logs();
-    const bool saved = Slots().Save(WoStateMenu::Auto, slot, &preview);
+    // The user may have enabled auto-save in this menu.
+    if (!preview)
+      preview = CapturePreview();
+    const bool saved = Slots().Save(WoStateMenu::Auto, slot, *preview);
     INFO_LOG("WoPlay exit saved={}", saved);
     woplay_flush_core_logs();
     if (saved || !SwitchRunning())
@@ -896,7 +913,7 @@ bool Pause()
     INFO_LOG("WoPlay disc {} inserted={} restart={}", frame.index + 1, ok, restart);
   }
   if (frame.action == WoSave || frame.action == WoLoad)
-    Transfer(Slots(), menu.selected, frame.index, frame.action == WoSave, preview.IsValid() ? &preview : nullptr);
+    Transfer(Slots(), menu.selected, frame.index, frame.action == WoSave, preview ? &*preview : nullptr);
   if (restart)
   {
     INFO_LOG("WoPlay reset begin, paused={} disc={}", System::IsPaused(), CurrentDiscNumber());

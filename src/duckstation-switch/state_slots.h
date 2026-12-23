@@ -23,7 +23,7 @@ public:
   void expand(Group g);
   void erase(Group g, int n);
   int Pick(Group g, bool writing) const;
-  bool Save(Group g, int n, Image* preview = nullptr);
+  bool Save(Group g, int n, Image& preview);
   bool Load(Group g, int n);
   void RememberDisc(const std::string& path, u32 subimage);
 
