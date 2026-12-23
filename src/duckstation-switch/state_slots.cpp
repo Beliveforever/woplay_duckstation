@@ -50,7 +50,6 @@ StateSlots::Row StateSlots::MakeRow(Group g, int n) const
 
 StateSlots::StateSlots(const char* directory) : dir(directory), index(Path::Combine(dir, "slots.ini"))
 {
-  // WoPlay saves wait for their completion callback before returning to play.
   Error error;
   if (FileSystem::FileExists(index.GetPath().c_str()) && !index.Load(&error))
   {
@@ -198,31 +197,48 @@ int StateSlots::Pick(Group g, bool writing) const
 
 StateSlots::SaveResult StateSlots::Save(Group g, int n, Image& preview)
 {
-  if (!writable || n < 1 || n > capacity(g))
-    return SaveResult::Failed;
+  return BeginSave(g, n, &preview) ? FinishSave() : SaveResult::Failed;
+}
+
+bool StateSlots::BeginSave(Group g, int n, Image* preview, MoveOnlyFunction<Image()> deferred_preview)
+{
+  if (!writable || n < 1 || n > capacity(g) || write.result.valid())
+    return false;
   auto& row = rows[g][n-1];
   Error error;
-  Timer elapsed;
-  TraceSave(row.key.c_str());
-  const std::string media = CDROM::HasMedia() ? CDROM::GetMediaPath() : std::string();
-  const unsigned subimage = media.empty() ? 0 : CDROM::GetCurrentSubImage();
+  write = {g, n, System::GetFrameNumber(), CurrentDiscNumber(), CDROM::HasMedia() ? CDROM::GetMediaPath() : std::string(),
+           CDROM::HasMedia() ? CDROM::GetCurrentSubImage() : 0, Timer(), {}};
+  if (!deferred_preview)
+    TraceSave(row.key.c_str());
   std::promise<bool> done;
   auto result = done.get_future();
-  // The worker owns the promise and never calls back into the paused core.
+  // The worker owns only the serialized state and returns the file commit result.
   auto complete = [done = std::move(done)](bool ok, const Error& err) mutable {
     if (!ok)
       ERROR_LOG("Writing WoPlay state failed: {}", err.GetDescription());
     done.set_value(ok);
   };
-  if (!System::SaveState(row.path, &error, false, g == Auto, std::move(complete), &preview, row.preview))
+  if (!System::SaveState(row.path, &error, false, g == Auto, std::move(complete), preview, row.preview,
+                         std::move(deferred_preview)))
   {
     ERROR_LOG("Preparing {} failed: {}", row.key, error.GetDescription());
-    return SaveResult::Failed;
+    return false;
   }
-  const Timer wait;
-  if (!result.get())
+  write.result = std::move(result);
+  return true;
+}
+
+bool StateSlots::SaveReady() const
+{
+  return write.result.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+}
+
+StateSlots::SaveResult StateSlots::FinishSave()
+{
+  if (!write.result.get())
     return SaveResult::Failed;
-  VERBOSE_LOG("WoPlay save worker wait {:.2f} ms", wait.GetTimeMilliseconds());
+  const auto& [g, n, frame, disc, media, subimage, elapsed, result] = write;
+  auto& row = rows[g][n-1];
   // FAT timestamps can be missing or identical for multiple consecutive quick saves.
   const u32 now = static_cast<u32>(std::max<std::time_t>(0, std::time(nullptr)));
   sequence = std::max(sequence + 1, u64(now) * 1000);
@@ -246,8 +262,8 @@ StateSlots::SaveResult StateSlots::Save(Group g, int n, Image& preview)
   TraceSave("state committed, updating slot");
   const bool indexed = Commit();
   ReadSlot(row, now, HasMultipleDiscs());
-  INFO_LOG("Saved WoPlay {} frame {} disc {} in {:.1f} ms, indexed={}", row.key, System::GetFrameNumber(),
-           CurrentDiscNumber(), elapsed.GetTimeMilliseconds(), indexed);
+  INFO_LOG("Saved WoPlay {} frame {} disc {} in {:.1f} ms, indexed={}", row.key, frame, disc,
+           elapsed.GetTimeMilliseconds(), indexed);
   return indexed ? SaveResult::Saved : SaveResult::IndexFailed;
 }
 

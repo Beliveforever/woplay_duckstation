@@ -2565,6 +2565,13 @@ void System::FrameDone()
 
   s_state.frame_start_time = current_time;
 
+#ifdef __SWITCH__
+  // Let presentation run during the normal frame wait before syncing VRAM.
+  // No emulated instructions for the following frame have executed yet.
+  if (WoPlay::Active())
+    WoPlay::OnFrameDone();
+#endif
+
   // Input poll already done above
   if (s_state.runahead_frames == 0)
   {
@@ -3806,7 +3813,7 @@ bool System::ReadAndDecompressStateData(std::FILE* fp, std::span<u8> dst, u32 fi
 
 bool System::SaveState(std::string path, Error* error, bool backup_existing_save, bool ignore_memcard_busy,
                        MoveOnlyFunction<void(bool, const Error& error)> completion_callback, Image* preview,
-                       std::string preview_path)
+                       std::string preview_path, MoveOnlyFunction<Image()> deferred_preview)
 {
   if (!IsValid() || IsReplayingGPUDump())
   {
@@ -3824,7 +3831,7 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
   SaveStateBuffer buffer;
   if (preview)
     buffer.screenshot = std::move(*preview);
-  if (!SaveStateToBuffer(&buffer, error, preview ? 0 : 256))
+  if (!SaveStateToBuffer(&buffer, error, (preview || deferred_preview) ? 0 : 256))
     return false;
 
   VERBOSE_LOG("Preparing state save took {:.2f} msec", save_timer.GetTimeMilliseconds());
@@ -3839,9 +3846,11 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
   s_state.outstanding_save_state_tasks.fetch_add(1, std::memory_order_acq_rel);
   Host::QueueAsyncTask([queued = Timer(), path = std::move(path), buffer = std::move(buffer),
                         completion_callback = std::move(completion_callback), backup_existing_save,
-                        preview_path = std::move(preview_path),
+                        preview_path = std::move(preview_path), deferred_preview = std::move(deferred_preview),
                         compression = g_settings.save_state_compression]() mutable {
     VERBOSE_LOG("State worker queued for {:.2f} ms", queued.GetTimeMilliseconds());
+    if (deferred_preview)
+      buffer.screenshot = deferred_preview();
     VERBOSE_LOG("Saving state to '{}'...", path);
 
     Error lerror;

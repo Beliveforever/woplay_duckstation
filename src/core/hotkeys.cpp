@@ -793,7 +793,7 @@ static constexpr const HotkeyInfo s_hotkey_list[] = {
 #ifdef __SWITCH__
      if (WoPlay::Active())
      {
-       WoPlay::RequestPause(WoPlay::Action::QuickSave);
+       WoPlay::RequestQuickSave();
        return;
      }
 #endif

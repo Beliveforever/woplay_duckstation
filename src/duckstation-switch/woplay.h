@@ -6,7 +6,9 @@ namespace WoPlay {
 bool Active();
 void SetActive(bool enabled);
 void Configure(SettingsInterface& settings);
-enum class Action { Menu, QuickSave, QuickLoad, Rewind, Undo };
+enum class Action { Menu = 0, QuickLoad = 2, Rewind, Undo };
+void RequestQuickSave();
+void OnFrameDone();
 void RequestPause(Action action = Action::Menu);
 void PollUndo();
 unsigned RewindLimit();

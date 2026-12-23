@@ -65,9 +65,16 @@ static Clock::time_point undo_deadline{}, first_press{};
 
 // The pause sequence belongs to the core thread. Only the acknowledgement crosses threads.
 static unsigned pause_id;
+static bool quick_requested;
+static int quick_slot;
 static std::atomic<unsigned> awaiting_frame{0};
 void TraceSave(const char* phase)
 {
+  if (quick_slot)
+  {
+    INFO_LOG("WoPlay quick cycle-{} {}", quick_slot, phase);
+    return;
+  }
   INFO_LOG("WoPlay #{} {}", pause_id, phase);
   woplay_flush_core_logs();
 }
@@ -328,11 +335,12 @@ void Configure(SettingsInterface& si)
 }
 
 namespace {
-// Capture on the core thread while the game's targets are bound. An empty
-// image means capture failed, not a request for a second GPU readback.
-static Image CapturePreview()
+// For a quick save this runs in the video FIFO, behind the current display
+// update and before any commands for the next emulated frame.
+static Image CapturePreview(bool queued = false)
 {
-  TraceSave("preview begin");
+  if (!queued)
+    TraceSave("preview begin");
   const auto start = Clock::now();
   Image preview;
   Error error;
@@ -768,12 +776,85 @@ struct Menu final : WoStateMenu
 };
 }
 
+void RequestQuickSave()
+{
+  if (!requested && System::IsRunning() && System::CanPauseSystem(true))
+  {
+    quick_requested = true;
+    undo_deadline = {};
+    INFO_LOG("WoPlay quick save requested at frame {}", System::GetFrameNumber());
+  }
+}
+
+static void FinishQuickSave(bool notify = true)
+{
+  const auto result = Slots().FinishSave();
+  const int slot = std::exchange(quick_slot, 0);
+  INFO_LOG("WoPlay quick cycle-{} finished at frame {}, saved={}", slot, System::GetFrameNumber(),
+           result != StateSlots::SaveResult::Failed);
+  if (!notify)
+    return;
+  if (result == StateSlots::SaveResult::Saved)
+    Host::AddKeyedOSDMessage(OSDMessageType::Quick, "WoPlaySlot", fmt::format("已保存循环存档  ·  档位 {}", slot));
+  else if (result == StateSlots::SaveResult::IndexFailed)
+    Host::AddKeyedOSDMessage(OSDMessageType::Warning, "WoPlaySlot", "已保存，档位信息更新失败");
+  else
+    Host::AddKeyedOSDMessage(OSDMessageType::Error, "WoPlaySlot", "保存循环存档失败");
+}
+
+void OnFrameDone()
+{
+  if (quick_slot)
+  {
+    if (!Slots().SaveReady())
+      return;
+    FinishQuickSave();
+  }
+  if (!std::exchange(quick_requested, false))
+    return;
+
+  auto& slots = Slots();
+  quick_slot = slots.Pick(WoStateMenu::Cycle, true);
+  const u32 frame = System::GetFrameNumber();
+  std::promise<Image> image;
+  auto pixels = image.get_future();
+  if (!slots.BeginSave(WoStateMenu::Cycle, quick_slot, nullptr,
+                       [pixels = std::move(pixels)]() mutable { return pixels.get(); }))
+  {
+    quick_slot = 0;
+    Host::AddKeyedOSDMessage(OSDMessageType::Error, "WoPlaySlot", "保存循环存档失败");
+    return;
+  }
+  // Serialization may synchronously read VRAM. Queue the preview after that
+  // barrier, while this frame is still the last update in the video FIFO.
+  VideoThread::RunOnThread([frame, image = std::move(image)]() mutable {
+    Image preview = CapturePreview(true);
+    INFO_LOG("WoPlay quick preview frame {} {}x{}", frame, preview.GetWidth(), preview.GetHeight());
+    image.set_value(std::move(preview));
+  });
+}
+
+// Menu and load commands must see the new index, including when the hotkeys
+// are pressed in the same input poll. At most one follow-up save is queued.
+static void DrainQuickSave()
+{
+  if (quick_slot)
+    FinishQuickSave();
+  if (quick_requested)
+  {
+    OnFrameDone();
+    if (quick_slot)
+      FinishQuickSave();
+  }
+}
+
 bool Pause()
 {
   requested = false;
+  DrainQuickSave();
   wo_game_frame(0);
   undo_deadline = {};
-  if (pending == Action::QuickSave || pending == Action::QuickLoad || pending == Action::Undo)
+  if (pending == Action::QuickLoad || pending == Action::Undo)
   {
     if (pending == Action::Undo)
     {
@@ -790,8 +871,7 @@ bool Pause()
     else
     {
       auto& slots = Slots();
-      const bool save = pending == Action::QuickSave;
-      Transfer(slots, WoStateMenu::Cycle, slots.Pick(WoStateMenu::Cycle, save), save);
+      Transfer(slots, WoStateMenu::Cycle, slots.Pick(WoStateMenu::Cycle, false), false);
     }
     ResumeGame();
     return true;
@@ -954,6 +1034,9 @@ bool Pause()
 
 void ShutdownMenu()
 {
+  quick_requested = false;
+  if (quick_slot)
+    FinishQuickSave(false);
   VideoThread::RunOnThreadAndSync([] { wo_glass_shutdown(); });
   session_slots.reset();
 }
