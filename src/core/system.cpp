@@ -3830,7 +3830,7 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
 
 #ifdef __SWITCH__
   if (WoPlay::Active())
-    WoPlay::TraceSave("serialized, draining prior saves");
+    WoPlay::TraceSave("serialized, queueing write");
 #endif
   // ensure multiple saves to the same path do not overlap
   FlushSaveStates();
@@ -3840,7 +3840,7 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
                         completion_callback = std::move(completion_callback), backup_existing_save,
                         compression = g_settings.save_state_compression]() mutable {
     VERBOSE_LOG("State worker queued for {:.2f} ms", queued.GetTimeMilliseconds());
-    INFO_LOG("Saving state to '{}'...", path);
+    VERBOSE_LOG("Saving state to '{}'...", path);
 
     Error lerror;
     Timer lsave_timer;
@@ -3860,7 +3860,10 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
     if (fp)
     {
       if (SaveStateBufferToFile(buffer, fp.get(), &lerror, compression))
+      {
+        VERBOSE_LOG("State compression and write took {:.2f} ms", lsave_timer.GetTimeMilliseconds());
         result = FileSystem::CommitAtomicRenamedFile(fp, &lerror);
+      }
       else
         FileSystem::DiscardAtomicRenamedFile(fp);
     }
@@ -4148,7 +4151,7 @@ bool System::SaveStateBufferToFile(const SaveStateBuffer& buffer, std::FILE* fp,
   if (header.data_compressed_size == 0)
     return false;
 
-  INFO_LOG("Save state compression: screenshot {} => {} bytes, data {} => {} bytes",
+  VERBOSE_LOG("Save state compression: screenshot {} => {} bytes, data {} => {} bytes",
            buffer.screenshot.GetPitch() * buffer.screenshot.GetHeight(), header.screenshot_compressed_size,
            buffer.state_size, header.data_compressed_size);
 

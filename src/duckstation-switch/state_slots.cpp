@@ -193,27 +193,34 @@ bool StateSlots::Save(Group g, int n, Image& preview)
   Error error;
   Timer elapsed;
   TraceSave(row.key.c_str());
+  const std::string media = CDROM::HasMedia() ? CDROM::GetMediaPath() : std::string();
+  const unsigned subimage = media.empty() ? 0 : CDROM::GetCurrentSubImage();
   std::promise<bool> done;
   auto result = done.get_future();
-  if (!System::SaveState(row.path, &error, false, g == Auto, [&done](bool ok, const Error& err) {
-        if (!ok)
-          ERROR_LOG("Saving WoPlay state: {}", err.GetDescription());
-        done.set_value(ok);
-      }, &preview) || !result.get())
+  // The worker owns the promise and never calls back into the paused core.
+  auto complete = [done = std::move(done)](bool ok, const Error& err) mutable {
+    if (!ok)
+      ERROR_LOG("Writing WoPlay state failed: {}", err.GetDescription());
+    done.set_value(ok);
+  };
+  if (!System::SaveState(row.path, &error, false, g == Auto, std::move(complete), &preview))
   {
-    ERROR_LOG("Failed to save {}: {}", row.key, error.GetDescription());
+    ERROR_LOG("Preparing {} failed: {}", row.key, error.GetDescription());
     return false;
   }
+  const Timer wait;
+  if (!result.get())
+    return false;
+  VERBOSE_LOG("WoPlay save worker wait {:.2f} ms", wait.GetTimeMilliseconds());
   // FAT timestamps can be missing or identical for multiple consecutive quick saves.
   const u32 now = static_cast<u32>(std::max<std::time_t>(0, std::time(nullptr)));
   sequence = std::max(sequence + 1, u64(now) * 1000);
   index.SetUIntValue("time", row.key.c_str(), now);
   index.SetStringValue("order", row.key.c_str(), std::to_string(sequence));
-  // Use the actual inserted image, not the initial launch target or a mutable list position.
-  if (CDROM::HasMedia())
+  if (!media.empty())
   {
-    index.SetStringValue("media", row.key.c_str(), CDROM::GetMediaPath());
-    index.SetUIntValue("subimage", row.key.c_str(), CDROM::GetCurrentSubImage());
+    index.SetStringValue("media", row.key.c_str(), media.c_str());
+    index.SetUIntValue("subimage", row.key.c_str(), subimage);
   }
   else
   {
