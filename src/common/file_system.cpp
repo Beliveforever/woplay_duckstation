@@ -1297,8 +1297,8 @@ bool FileSystem::AtomicRenamedFileDeleter::commit(std::FILE* fp, Error* error)
     Error::SetErrno(error, "fclose() failed: ", errno);
   else if (m_final_path.empty())
     Error::SetStringView(error, "File has already been discarded.");
-  else
-    return RenamePath(m_temp_path.c_str(), m_final_path.c_str(), error);
+  else if (RenamePath(m_temp_path.c_str(), m_final_path.c_str(), error))
+    return true;
 
   DeleteFile(m_temp_path.c_str());
   return false;

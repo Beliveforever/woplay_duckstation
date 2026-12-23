@@ -128,8 +128,9 @@ bool StateSlots::Commit()
   if (index.Save(&error))
     return true;
   ERROR_LOG("WoPlay slot metadata: {}", error.GetDescription());
+  // A transient write error must not disable all later saves or exit.
+  // Only a failure to load the original index makes the session read-only.
   index.SetDirty(false);
-  writable = false;
   return false;
 }
 
@@ -141,6 +142,11 @@ void StateSlots::expand(Group g)
   index.SetIntValue("capacity", prefixes[g], n);
   if (Commit())
     rows[g].push_back(MakeRow(g, n));
+  else
+  {
+    index.SetIntValue("capacity", prefixes[g], n - 1);
+    index.SetDirty(false);
+  }
 }
 
 void StateSlots::renameSlot(Group g, int n, const char* title)
@@ -151,6 +157,11 @@ void StateSlots::renameSlot(Group g, int n, const char* title)
   index.SetStringValue("name", row.key.c_str(), title);
   if (Commit())
     row.name = title;
+  else
+  {
+    index.SetStringValue("name", row.key.c_str(), row.name.c_str());
+    index.SetDirty(false);
+  }
 }
 
 void StateSlots::erase(Group g, int n)
@@ -221,6 +232,11 @@ StateSlots::SaveResult StateSlots::Save(Group g, int n, Image& preview)
   {
     index.SetStringValue("media", row.key.c_str(), media.c_str());
     index.SetUIntValue("subimage", row.key.c_str(), subimage);
+    if (g == Auto && HasMultipleDiscs())
+    {
+      index.SetStringValue("Disc", "Last", media.c_str());
+      index.SetUIntValue("Disc", "Index", subimage);
+    }
   }
   else
   {

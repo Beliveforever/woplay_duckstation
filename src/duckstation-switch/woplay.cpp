@@ -865,10 +865,13 @@ bool Pause()
   }
   if (frame.action == WoExit)
   {
-    if (menu.discs.size() > 1 && CDROM::HasMedia())
-      Slots().RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
     if (std::string_view(wo_option("save_on_exit", "true")) != "true")
+    {
+      if (menu.discs.size() > 1 && CDROM::HasMedia())
+        Slots().RememberDisc(CDROM::GetMediaPath(), CDROM::GetCurrentSubImage());
       return false;
+    }
+    // Auto-save records the disc and slot with a single slots.ini replacement.
 
     const int slot = Slots().Pick(WoStateMenu::Auto, true);
     INFO_LOG("WoPlay exit saving auto-{}", slot);
