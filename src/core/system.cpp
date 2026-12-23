@@ -3828,13 +3828,18 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
 
   VERBOSE_LOG("Preparing state save took {:.2f} msec", save_timer.GetTimeMilliseconds());
 
+#ifdef __SWITCH__
+  if (WoPlay::Active())
+    WoPlay::TraceSave("serialized, draining prior saves");
+#endif
   // ensure multiple saves to the same path do not overlap
   FlushSaveStates();
 
   s_state.outstanding_save_state_tasks.fetch_add(1, std::memory_order_acq_rel);
-  Host::QueueAsyncTask([path = std::move(path), buffer = std::move(buffer),
+  Host::QueueAsyncTask([queued = Timer(), path = std::move(path), buffer = std::move(buffer),
                         completion_callback = std::move(completion_callback), backup_existing_save,
                         compression = g_settings.save_state_compression]() mutable {
+    VERBOSE_LOG("State worker queued for {:.2f} ms", queued.GetTimeMilliseconds());
     INFO_LOG("Saving state to '{}'...", path);
 
     Error lerror;

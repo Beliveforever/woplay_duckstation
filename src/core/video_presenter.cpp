@@ -4,6 +4,7 @@
 #include "video_presenter.h"
 #ifdef __SWITCH__
 #include "duckstation-switch/effects.h"
+#include "duckstation-switch/woplay.h"
 #endif
 #include "core.h"
 #include "fullscreenui.h"
@@ -1882,6 +1883,10 @@ bool VideoPresenter::PresentFrame(GPUBackend* backend, u64 present_time, u32 cur
 
     g_gpu_device->FlushCommands();
   }
+#ifdef __SWITCH__
+  else if (backend)
+    WoPlay::GameFrameSubmitted();
+#endif
 
   return true;
 }

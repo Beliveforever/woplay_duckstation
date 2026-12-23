@@ -12,6 +12,8 @@ void PollUndo();
 unsigned RewindLimit();
 bool PauseRequested();
 bool Pause();
+void TraceSave(const char* phase);
+void GameFrameSubmitted();
 void ShutdownMenu();
 void SetBIOS(std::string name);
 void MissingBIOS();

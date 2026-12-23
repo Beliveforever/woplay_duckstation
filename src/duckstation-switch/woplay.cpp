@@ -29,6 +29,7 @@
 #include <algorithm>
 #include "state_slots.h"
 #include "util/imgui_manager.h"
+#include <atomic>
 #include <chrono>
 #include <map>
 #include <optional>
@@ -61,6 +62,31 @@ unsigned RewindLimit() { return rewind_limit; }
 
 using Clock = std::chrono::steady_clock;
 static Clock::time_point undo_deadline{}, first_press{};
+
+// The pause sequence belongs to the core thread. Only the acknowledgement crosses threads.
+static unsigned pause_id;
+static std::atomic<unsigned> awaiting_frame{0};
+void TraceSave(const char* phase)
+{
+  INFO_LOG("WoPlay #{} {}", pause_id, phase);
+  woplay_flush_core_logs();
+}
+
+void GameFrameSubmitted()
+{
+  if (!awaiting_frame.load(std::memory_order_relaxed))
+    return;
+  INFO_LOG("WoPlay #{} first game frame submitted", awaiting_frame.exchange(0, std::memory_order_relaxed));
+  woplay_flush_core_logs();
+}
+
+static void ResumeGame()
+{
+  TraceSave("resume requested");
+  awaiting_frame.store(pause_id, std::memory_order_relaxed);
+  System::PauseSystem(false);
+  wo_game_frame(1);
+}
 static bool held;
 extern "C" int SwitchUndoTriggers();
 
@@ -98,7 +124,8 @@ void RequestPause(Action action)
     return;
   }
   pending = action;
-  INFO_LOG("WoPlay pause requested ({})", static_cast<int>(action));
+  ++pause_id;
+  INFO_LOG("WoPlay #{} pause requested ({})", pause_id, static_cast<int>(action));
   woplay_flush_core_logs();
   requested = true;
   System::PauseSystem(true);
@@ -707,9 +734,7 @@ bool Pause()
       const bool save = pending == Action::QuickSave;
       Transfer(slots, WoStateMenu::Cycle, slots.Pick(WoStateMenu::Cycle, save), save);
     }
-    woplay_flush_core_logs();
-    System::PauseSystem(false);
-    wo_game_frame(1);
+    ResumeGame();
     return true;
   }
   INFO_LOG("Opening WoPlay pause menu");
@@ -879,11 +904,7 @@ bool Pause()
     System::ResetSystem();
     INFO_LOG("WoPlay reset complete, paused={}", System::IsPaused());
   }
-  woplay_flush_core_logs();
-  System::PauseSystem(false);
-  INFO_LOG("WoPlay game resumed");
-  woplay_flush_core_logs();
-  wo_game_frame(1);
+  ResumeGame();
   return true;
 }
 

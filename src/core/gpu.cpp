@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: CC-BY-NC-ND-4.0
 
 #include "gpu.h"
+#ifdef __SWITCH__
+#include "duckstation-switch/woplay.h"
+#include "common/timer.h"
+#endif
 #include "bus.h"
 #include "cheats.h"
 #include "core.h"
@@ -788,7 +792,15 @@ bool GPU::DoState(StateWrapper& sw)
   else // if (sw.IsWriting())
   {
     // Need to ensure our copy of VRAM is good.
+#ifdef __SWITCH__
+    if (WoPlay::Active())
+      WoPlay::TraceSave("sync VRAM");
+    Timer sync_timer;
+#endif
     ReadVRAM(0, 0, VRAM_WIDTH, Truncate16(GetVRAMHeight()));
+#ifdef __SWITCH__
+    VERBOSE_LOG("VRAM sync took {:.2f} ms", sync_timer.GetTimeMilliseconds());
+#endif
   }
 
   // The display size is replaced when loading, so we need the previous size to detect resolution changes.

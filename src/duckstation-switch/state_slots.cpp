@@ -9,6 +9,7 @@
 #include "common/log.h"
 #include "common/path.h"
 #include "common/string_util.h"
+#include "common/timer.h"
 #include <algorithm>
 #include <ctime>
 #include <future>
@@ -190,6 +191,8 @@ bool StateSlots::Save(Group g, int n, Image* preview)
     return false;
   auto& row = rows[g][n-1];
   Error error;
+  Timer elapsed;
+  TraceSave(row.key.c_str());
   std::promise<bool> done;
   auto result = done.get_future();
   if (!System::SaveState(row.path, &error, false, g == Auto, [&done](bool ok, const Error& err) {
@@ -217,6 +220,7 @@ bool StateSlots::Save(Group g, int n, Image* preview)
     index.DeleteValue("media", row.key.c_str());
     index.DeleteValue("subimage", row.key.c_str());
   }
+  TraceSave("state committed, updating slot");
   const bool indexed = Commit();
   ReadSlot(row, now, HasMultipleDiscs());
   // Reuse the screenshot already in this exact state, with no second Vulkan readback.
@@ -226,7 +230,8 @@ bool StateSlots::Save(Group g, int n, Image* preview)
     FileSystem::DeleteFile(row.preview.c_str());
     WARNING_LOG("State preview: {}", error.GetDescription());
   }
-  INFO_LOG("Saved WoPlay {} frame {} disc {}", row.key, System::GetFrameNumber(), CurrentDiscNumber());
+  INFO_LOG("Saved WoPlay {} frame {} disc {} in {:.1f} ms, indexed={}", row.key, System::GetFrameNumber(),
+           CurrentDiscNumber(), elapsed.GetTimeMilliseconds(), indexed);
   return indexed;
 }
 
