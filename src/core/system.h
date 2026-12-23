@@ -357,7 +357,8 @@ size_t GetMaxSaveStateSize(bool memory_state, bool is_rollback);
 /// Loads state from the specified path.
 std::optional<bool> LoadState(const char* path, Error* error, bool save_undo_state, bool force_update_display);
 bool SaveState(std::string path, Error* error, bool backup_existing_save, bool ignore_memcard_busy,
-               MoveOnlyFunction<void(bool, const Error& error)> completion_callback = {}, Image* preview = nullptr);
+               MoveOnlyFunction<void(bool, const Error& error)> completion_callback = {}, Image* preview = nullptr,
+               std::string preview_path = {});
 bool SaveResumeState(Error* error);
 
 /// Saves/load state to/from slot.

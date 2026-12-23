@@ -3805,7 +3805,8 @@ bool System::ReadAndDecompressStateData(std::FILE* fp, std::span<u8> dst, u32 fi
 }
 
 bool System::SaveState(std::string path, Error* error, bool backup_existing_save, bool ignore_memcard_busy,
-                       MoveOnlyFunction<void(bool, const Error& error)> completion_callback, Image* preview)
+                       MoveOnlyFunction<void(bool, const Error& error)> completion_callback, Image* preview,
+                       std::string preview_path)
 {
   if (!IsValid() || IsReplayingGPUDump())
   {
@@ -3838,6 +3839,7 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
   s_state.outstanding_save_state_tasks.fetch_add(1, std::memory_order_acq_rel);
   Host::QueueAsyncTask([queued = Timer(), path = std::move(path), buffer = std::move(buffer),
                         completion_callback = std::move(completion_callback), backup_existing_save,
+                        preview_path = std::move(preview_path),
                         compression = g_settings.save_state_compression]() mutable {
     VERBOSE_LOG("State worker queued for {:.2f} ms", queued.GetTimeMilliseconds());
     VERBOSE_LOG("Saving state to '{}'...", path);
@@ -3873,6 +3875,20 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
     }
 
     VERBOSE_LOG("Saving state took {:.2f} msec", lsave_timer.GetTimeMilliseconds());
+
+    // The .sav is authoritative. Only replace its sidecar after a successful
+    // commit, using the same pixels while the worker still owns the buffer.
+    if (result && !preview_path.empty())
+    {
+      const Timer preview_timer;
+      Error preview_error;
+      if (!buffer.screenshot.IsValid() || !buffer.screenshot.SaveToFile(preview_path.c_str(), 90, &preview_error))
+      {
+        FileSystem::DeleteFile(preview_path.c_str());
+        WARNING_LOG("State preview unavailable: {}", preview_error.GetDescription());
+      }
+      VERBOSE_LOG("State preview took {:.2f} ms", preview_timer.GetTimeMilliseconds());
+    }
 
     s_state.outstanding_save_state_tasks.fetch_sub(1, std::memory_order_acq_rel);
     s_state.outstanding_save_state_tasks.notify_all();

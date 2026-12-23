@@ -185,10 +185,10 @@ int StateSlots::Pick(Group g, bool writing) const
   return best;
 }
 
-bool StateSlots::Save(Group g, int n, Image& preview)
+StateSlots::SaveResult StateSlots::Save(Group g, int n, Image& preview)
 {
   if (!writable || n < 1 || n > capacity(g))
-    return false;
+    return SaveResult::Failed;
   auto& row = rows[g][n-1];
   Error error;
   Timer elapsed;
@@ -203,14 +203,14 @@ bool StateSlots::Save(Group g, int n, Image& preview)
       ERROR_LOG("Writing WoPlay state failed: {}", err.GetDescription());
     done.set_value(ok);
   };
-  if (!System::SaveState(row.path, &error, false, g == Auto, std::move(complete), &preview))
+  if (!System::SaveState(row.path, &error, false, g == Auto, std::move(complete), &preview, row.preview))
   {
     ERROR_LOG("Preparing {} failed: {}", row.key, error.GetDescription());
-    return false;
+    return SaveResult::Failed;
   }
   const Timer wait;
   if (!result.get())
-    return false;
+    return SaveResult::Failed;
   VERBOSE_LOG("WoPlay save worker wait {:.2f} ms", wait.GetTimeMilliseconds());
   // FAT timestamps can be missing or identical for multiple consecutive quick saves.
   const u32 now = static_cast<u32>(std::max<std::time_t>(0, std::time(nullptr)));
@@ -230,16 +230,9 @@ bool StateSlots::Save(Group g, int n, Image& preview)
   TraceSave("state committed, updating slot");
   const bool indexed = Commit();
   ReadSlot(row, now, HasMultipleDiscs());
-  // Reuse the screenshot already in this exact state, with no second Vulkan readback.
-  const auto state = System::GetExtendedSaveStateInfo(row.path.c_str(), &error);
-  if (!state || !state->screenshot.IsValid() || !state->screenshot.SaveToFile(row.preview.c_str(), 90, &error))
-  {
-    FileSystem::DeleteFile(row.preview.c_str());
-    WARNING_LOG("State preview: {}", error.GetDescription());
-  }
   INFO_LOG("Saved WoPlay {} frame {} disc {} in {:.1f} ms, indexed={}", row.key, System::GetFrameNumber(),
            CurrentDiscNumber(), elapsed.GetTimeMilliseconds(), indexed);
-  return indexed;
+  return indexed ? SaveResult::Saved : SaveResult::IndexFailed;
 }
 
 void StateSlots::RememberDisc(const std::string& path, u32 subimage)

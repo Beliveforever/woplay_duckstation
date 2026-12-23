@@ -348,13 +348,22 @@ static Image CapturePreview()
 
 bool Transfer(StateSlots& slots, WoStateMenu::Group group, int n, bool save, Image* preview = nullptr)
 {
-  Image captured;
-  if (save && !preview)
+  bool ok;
+  if (save)
   {
-    captured = CapturePreview();
-    preview = &captured;
+    Image captured;
+    if (!preview)
+      captured = CapturePreview();
+    const auto result = slots.Save(group, n, preview ? *preview : captured);
+    if (result == StateSlots::SaveResult::IndexFailed)
+    {
+      Host::AddKeyedOSDMessage(OSDMessageType::Warning, "WoPlaySlot", "已保存，档位信息更新失败");
+      return true;
+    }
+    ok = result == StateSlots::SaveResult::Saved;
   }
-  const bool ok = save ? slots.Save(group, n, *preview) : slots.Load(group, n);
+  else
+    ok = slots.Load(group, n);
   const char* label = group == WoStateMenu::Manual ? "即时存档" : group == WoStateMenu::Auto ? "自动存档" : "循环存档";
   if (!ok)
   {
@@ -864,10 +873,7 @@ bool Pause()
     const int slot = Slots().Pick(WoStateMenu::Auto, true);
     INFO_LOG("WoPlay exit saving auto-{}", slot);
     woplay_flush_core_logs();
-    // The user may have enabled auto-save in this menu.
-    if (!preview)
-      preview = CapturePreview();
-    const bool saved = Slots().Save(WoStateMenu::Auto, slot, *preview);
+    const bool saved = Transfer(Slots(), WoStateMenu::Auto, slot, true, preview ? &*preview : nullptr);
     INFO_LOG("WoPlay exit saved={}", saved);
     woplay_flush_core_logs();
     if (saved || !SwitchRunning())
