@@ -2074,7 +2074,11 @@ void VulkanDevice::FlushCommands()
 void VulkanDevice::WaitForGPUIdle()
 {
   SubmitCommandBuffer(true);
+  WaitForSubmittedWork();
+}
 
+void VulkanDevice::WaitForSubmittedWork()
+{
   const VkResult res = vkDeviceWaitIdle(m_device);
   if (res != VK_SUCCESS)
   {

@@ -80,6 +80,7 @@ public:
 
   void FlushCommands() override;
   void WaitForGPUIdle() override;
+  void WaitForSubmittedWork();
 
   std::unique_ptr<GPUSwapChain> CreateSwapChain(const WindowInfo& wi, GPUVSyncMode vsync_mode,
                                                 const ExclusiveFullscreenMode* exclusive_fullscreen_mode,

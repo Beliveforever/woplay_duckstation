@@ -458,6 +458,7 @@ struct Menu final : WoStateMenu
   void expand(Group g) override { Slots().expand(g); }
   void erase(Group g, int n) override { Slots().erase(g, n); }
   bool presented = false;
+  bool frame_retired = false;
   bool preview_presented = false;
   VkImageView preview_view = VK_NULL_HANDLE;
 
@@ -657,6 +658,7 @@ struct Menu final : WoStateMenu
     if (!swap)
       return false;
 
+    frame_retired = false;
     const auto begin = gpu.BeginPresent(swap, 0xff000000);
     if (begin != GPUPresentResult::OK)
     {
@@ -665,14 +667,19 @@ struct Menu final : WoStateMenu
     }
     const u64 fence = gpu.GetCurrentFenceCounter();
     draw(gpu.GetCurrentCommandBuffer(), data);
-    if (gpu.EndPresent(swap, false, 0) != GPUPresentResult::OK)
+    const auto end = gpu.EndPresent(swap, false, 0);
+    if (end != GPUPresentResult::OK)
+    {
+      WARNING_LOG("WoPlay menu present failed ({})", static_cast<int>(end));
       return false;
+    }
 
     // The menu can replace or free ImGui textures on the very next frame.
     // Retire this submission before it reuses the vertex buffers or descriptors.
     gpu.WaitForFenceCounter(fence);
     if (gpu.GetCompletedFenceCounter() < fence)
       return false;
+    frame_retired = true;
     if (!presented)
     {
       INFO_LOG("WoPlay menu first frame completed (fence {})", fence);
@@ -714,10 +721,14 @@ struct Menu final : WoStateMenu
     }
     frame.renderWidth = swap->GetWidth();
     frame.renderHeight = swap->GetHeight();
-    menu.wait = [](void*) {
-      VulkanDevice::GetInstance().WaitForGPUIdle();
-      INFO_LOG("WoPlay menu queue idle, releasing resources");
-      woplay_flush_core_logs();
+    menu.wait = [](void* owner) {
+      auto& device = VulkanDevice::GetInstance();
+      // EndPresent already submitted the last menu draw and its fence retired.
+      // Drain external ImGui uploads without submitting another empty frame.
+      if (static_cast<Menu*>(owner)->frame_retired)
+        device.WaitForSubmittedWork();
+      else
+        device.WaitForGPUIdle();
     };
     menu.present = [](void* owner, uint32_t, uint32_t, void (*draw)(VkCommandBuffer, void*), void* data) {
       return static_cast<Menu*>(owner)->Present(draw, data);
@@ -731,6 +742,20 @@ struct Menu final : WoStateMenu
     return true;
   }
 
+  void Close()
+  {
+    DebugAssert(VideoThread::IsOnThread());
+    const auto start = Clock::now();
+    // Release ImGui descriptors before the borrowed view and clear the SDK's
+    // non-owning callbacks before returning the rendering context to the game.
+    wo_glass_end();
+    if (preview_view)
+      vkDestroyImageView(VulkanDevice::GetInstance().GetVulkanDevice(), preview_view, nullptr);
+    const WoVulkanMenu empty{};
+    wo_vulkan_menu_setup(&empty);
+    VideoThread::GetGPUBackend()->RestoreDeviceContext();
+    VERBOSE_LOG("WoPlay menu GPU handoff {:.2f} ms", std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+  }
 };
 }
 
@@ -815,19 +840,12 @@ bool Pause()
       }
       if (frame.action != WoCheat)
       {
-        if (frame.action == WoExit)
+        if (frame.action == WoExit || frame.action == WoSave)
         {
-          INFO_LOG("WoPlay exit draining menu GPU queue");
+          INFO_LOG("WoPlay menu leaving for {} slot {}", frame.action == WoExit ? "exit" : "save", frame.index);
           woplay_flush_core_logs();
         }
-        wo_glass_end();
-        if (menu.preview_view)
-          vkDestroyImageView(VulkanDevice::GetInstance().GetVulkanDevice(), menu.preview_view, nullptr);
-        const WoVulkanMenu empty{};
-        wo_vulkan_menu_setup(&empty);
-        // EndPresent unbinds the game's VRAM targets. Even a plain Resume must
-        // rebind them before the first guest draw, just like the normal presenter.
-        VideoThread::GetGPUBackend()->RestoreDeviceContext();
+        menu.Close();
       }
     });
     INFO_LOG("WoPlay menu action {} index {} changed {}", frame.action, frame.index, frame.changed);
