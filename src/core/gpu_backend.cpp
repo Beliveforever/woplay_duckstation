@@ -763,7 +763,7 @@ bool GPUBackend::RenderScreenshotToBuffer(u32 width, u32 height, bool postfx, bo
                                           Error* error)
 {
   bool result;
-  VideoThread::RunOnThreadAndSync([width, height, postfx, apply_aspect_ratio, out_image, error, &result]() {
+  auto capture = [width, height, postfx, apply_aspect_ratio, out_image, error, &result]() {
     GPUBackend* const backend = VideoThread::GetGPUBackend();
     if (!backend) [[unlikely]]
     {
@@ -794,7 +794,11 @@ bool GPUBackend::RenderScreenshotToBuffer(u32 width, u32 height, bool postfx, bo
     result = VideoPresenter::RenderScreenshotToBuffer(render_size, crop_rect, really_postfx, apply_aspect_ratio,
                                                       out_image, error);
     backend->RestoreDeviceContext();
-  });
+  };
+  if (VideoThread::IsOnThread())
+    capture();
+  else
+    VideoThread::RunOnThreadAndSync(std::move(capture));
 
   return result;
 }

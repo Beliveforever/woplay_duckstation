@@ -1927,7 +1927,13 @@ bool VideoPresenter::RenderScreenshotToBuffer(const GSVector2i& size, const GSVe
   Image image(width, height, image_format);
 
   std::unique_ptr<GPUDownloadTexture> dltex;
+#ifdef __SWITCH__
+  // A short-lived preview can be freed by the writer before Vulkan retires the
+  // import. Keep the GPU mapping on its own staging allocation instead.
+  if (!WoPlay::Active() && g_gpu_device->GetFeatures().memory_import)
+#else
   if (g_gpu_device->GetFeatures().memory_import)
+#endif
   {
     dltex = g_gpu_device->CreateDownloadTexture(width, height, s_locals.present_format, image.GetPixels(),
                                                 image.GetStorageSize(), image.GetPitch(), error);
