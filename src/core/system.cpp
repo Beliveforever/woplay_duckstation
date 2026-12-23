@@ -3880,6 +3880,10 @@ bool System::SaveState(std::string path, Error* error, bool backup_existing_save
     // commit, using the same pixels while the worker still owns the buffer.
     if (result && !preview_path.empty())
     {
+#ifdef __SWITCH__
+      INFO_LOG("WoPlay SAV committed in {:.1f} ms, writing preview", lsave_timer.GetTimeMilliseconds());
+      woplay_flush_core_logs();
+#endif
       const Timer preview_timer;
       Error preview_error;
       if (!buffer.screenshot.IsValid() || !buffer.screenshot.SaveToFile(preview_path.c_str(), 90, &preview_error))

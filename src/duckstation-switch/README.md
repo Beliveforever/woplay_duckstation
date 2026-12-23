@@ -1,4 +1,4 @@
-# DuckStation for Switch 1.0.9
+# DuckStation for Switch 1.0.10
 
 This Switch port supports WoPlay PS1 sessions and standalone launches. A direct game path in `argv[1]` takes priority. With no path the host opens a matching DuckStation session from WoPlay, or starts the standalone UI if no matching session exists.
 
@@ -26,7 +26,7 @@ The following CMake path options default to existing checkouts relative to this 
 
 ## Package and launch from WoPlay
 
-The build creates `build-nx/duckstation-switch-1.0.9.zip` and `build-nx/duckstation.nro`. Use the ZIP for WoPlay. The core requires a client with storage paths v1.
+The build creates `build-nx/duckstation-switch-1.0.10.zip` and `build-nx/duckstation.nro`. Use the ZIP for WoPlay. The core requires a client with storage paths v1.
 
 Install the complete module package through WoPlay. It includes settings, translations, menu assets and the NRO. Put your PS1 BIOS in `sdmc:/WoPlay/bios/ps1/`. Existing BIOS files are imported without overwriting local files. Launch WoPlay with full application memory and select DuckStation for a PlayStation game. WoPlay supplies the game path, profile, memory card directory and the directory for save states. Press ZL + ZR for the shared pause menu. A confirms and B goes back.
 
@@ -60,7 +60,9 @@ For a hardware pause failure, enable WoPlay file logging at Info or more verbose
 
 For multi-disc games, choose a different disc in the pause menu and confirm whether to keep playing or restart from that disc. Use the default swap without restarting at an in-game disc prompt. Loading a state and undoing a load use the image path and subimage recorded in the state. The drive is restored directly, without a simulated lid event or a reset. If the required image cannot be opened, the load fails and the current game is retained.
 
-The pause menu resets the emulated devices before resuming. In-memory undo snapshots retain the emulated state without a second GPU screenshot. Disk saves keep their previews.
+The pause menu resets the emulated devices before resuming. In-memory undo snapshots retain the emulated state without a second GPU screenshot. Manual, cycle and auto saves use the same capture path. The writer commits the SAV before encoding its PNG from the same pixels. A missing PNG does not invalidate the save. Keep the SAV and slots.ini when testing an upgrade.
+
+To check a save on hardware, follow its pause number through preview capture, VRAM sync, serialization, SAV write, slot update and the first game frame submitted after resume. A successful presentation request alone cannot confirm that the display updated. Exit saves finish with shutdown instead of another frame. To reproduce rapid re-entry, save, open the menu again immediately, return to play, then load and check the disc number. Test once with automatic exit saves disabled and once with them enabled.
 
 By default the core mirrors VRAM in software for reliable save state readbacks. This can cost CPU time. On exit the host releases menu and game resources, then schedules the session return program with the original ID through libnx. WoPlay handles the HOME flag for desktop sessions. Testing the NRO directly in Eden does not exercise an hbmenu chainload.
 
